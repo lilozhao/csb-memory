@@ -1,5 +1,20 @@
 # CHANGELOG · csb-memory
 
+## v1.8.2（2026-11-28）— P0：主路径原子写 + 多进程锁 + 身份收口
+
+**症状**：`add`/`feedback`/`delete` 主路径仍是 `readFileSync + writeFileSync`。写到一半崩溃会把档案截断；两个进程同时写会后写覆盖先写。`lib/` 另有 21 处把「若兰」写成默认 actor/corrector/source，多租户下会把账记到别人名下。
+
+**修复**：
+- 新增 `lib/core/atomic.js`：tmp + `fsync` + `rename` + 目录 fsync；`withFileLock` 用目录互斥，超时抛错不降级直写；`appendLineSync` 追加 + fsync。
+- `add` / `flush` / `feedback` / `delete` 全部走原子写 + 文件锁；flush 失败保留缓冲重试，不再静默清空。
+- `lifecycle` / `weight-decay` / `vector-store` / `bid-state` / `bid-consent` / `bid-fetch` 的档案重写同步原子化。
+- 新增 `lib/core/agent-identity.js`：`CSB_MEMORY_AGENT` → `A2A_AGENT_NAME` → `CDP_NAME` → `identity.json` → `unknown`（required 时抛错），禁止猜具体 Agent。
+- audit/corrector/source/self 21 处硬编码全部改为 `resolveAgentName()`。
+- 新增 `test-atomic-identity.js`（含 2 进程并发、kill -9 崩溃安全）与 `test-no-hardcoded-identity.js`。
+
+**验证**：全量 `531/531` 通过；额外 kill -9 写 50KB 档案 3 轮，落盘均为完整旧版/新版，无半截。
+
+
 > 补录说明（2026-11-04）：本仓此前**没有 CHANGELOG**，VERSION 已到 `1.5.0` 而 README 版本表最高只写到 v1.3.0。
 > 本文件由 git log 倒推补录，**只记录可追溯到具体提交的事实**；不确定的一律不写。
 > 版本载体：`VERSION` / `package.json` / 本文件三处必须咬合（沿用 csb-a2a-aip v5.3.12 定的「版本号单一事实源」）。

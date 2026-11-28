@@ -29,7 +29,9 @@ const tests = [
   { name: 'bid-fetch.js (O6-S4)', file: 'bid-fetch.test.js' },
   { name: 'bid-lexicon.js (RFC v2.2 P-11/P-12)', file: 'bid-lexicon.test.js' },
   { name: 'bid-p15.test.js (RFC v2.3 P-15 B)', file: 'bid-p15.test.js' },
-  { name: 'skill-parity (技能包↔运行版单一真相)', file: 'test-skill-parity.js' }
+  { name: 'skill-parity (技能包↔运行版单一真相)', file: 'test-skill-parity.js' },
+  { name: 'atomic-identity (2026-11-28 P0 原子写/身份)', file: 'test-atomic-identity.js' },
+  { name: 'no-hardcoded-identity (2026-11-28 P0 身份收口)', file: 'test-no-hardcoded-identity.js' }
 ];
 
 async function runAllTests() {

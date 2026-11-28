@@ -10,6 +10,7 @@
 'use strict';
 const path = require('path');
 const f = require('../lib/core/bid-fetch');
+const { resolveAgentName } = require('../lib/core/agent-identity');
 
 const argv = process.argv.slice(2);
 const pos = argv.filter(a => !a.startsWith('--'));
@@ -26,7 +27,7 @@ if (!peer) {
     since: arg('--since', '1970-01-01'),
     until: arg('--until', new Date().toISOString().slice(0, 10)),
     dry: argv.includes('--dry'),
-    self: process.env.CSB_MEMORY_AGENT || '若兰',
+    self: resolveAgentName(),
   });
   if (!r.ok) {
     console.error(`⛔ [${r.stage}] ${peer}：${(r.reasons || []).join(' / ')}`);
