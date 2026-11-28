@@ -6,6 +6,25 @@
 
 ---
 
+## 未发布（2026-11-28）— 新增真正的原子写工具，`flushAccess` 改用它
+
+**背景**：秒悟评审曾「表扬」本仓 `atomic.js:37-63` 是教科书级原子写（tmp 独占创建 → fsync →
+rename → 目录 fsync）—— **该文件当时并不存在**，全仓 fsync 次数为 0。表扬是编的，
+但指出的缺口是真的。
+
+**症状**：`flushAccess()` 只有 `writeFileSync(tmp)` + `renameSync`。rename 的原子性只保证
+「要么旧要么新」，**不保证新内容真的在盘上**：容器被杀/断电时目录项可能指向内容还是空块的
+文件 —— 计数丢了不要紧，可怕的是档案本身被换成一个空壳。
+
+**修复**：
+- 新增 `lib/atomic-write.js`：tmp 用 `wx` 独占创建（撞名直接失败，不覆盖别人的 tmp）→
+  fsync 内容 → rename → fsync 目录项。任何一步失败都清理 tmp 并抛错，不静默降级；
+  平台不支持目录 fsync 时如实返回 `dirSynced:false`，不谎报。
+- `flushAccess()` 改用 `atomicWriteFileSync()`。
+
+**验证**：`test/test-access-writeback.js` 14 项全通过（含反向自测：空实现 → 计数不变）。
+语法检查通过。
+
 ## v1.8.1（2026-11-20）— 修 `excellence-streak.js --mark` 日期 bug（跨零点回填记错日子）
 
 **症状**：`--mark` 恒用**本机当天日期**，不看打卡日期。连续两天（11-17 / 11-18）23:55 档跨零点回填时，`streak.json` 的 `lastDate` 被写成明天，还凭空记一条 `gaps[after …]` 伪断档——每天要手工改一次。
