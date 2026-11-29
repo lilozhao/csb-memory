@@ -1,5 +1,27 @@
 # CHANGELOG · csb-memory
 
+## v1.8.3（2026-11-29）— 身份 lint 假绿修复（变异测试抓出来的）
+
+**症状**：`test-no-hardcoded-identity.js` 报「✅ lib/ 无写死的身份归属（21 处已收口）」，但它**是假的**。
+
+**根因**：旧判据用两条正则**猜语法形态**——
+`/(?:actor|corrector|source|self)\s*[:=]\s*['"]([^'"]+)['"]/`（只认赋值）与
+`/\|\|\s*['"]([^'"]+)['"]/`（只认逻辑或）。
+于是**函数实参形态完全漏网**：`audit.log('memory.get', {...}, '若兰', agentName, 'success');` 看不见。
+
+**证据**：变异测试——把这一行塞进 `lib/core/memory.js`，旧 lint 仍 **exit 0** 报「21 处已收口」。
+
+**修复**：
+- 判据改为**扫全部字符串字面量**（语法形态无穷，字面量有限），不再猜。
+- 豁免改为**显式块标记** `csb-identity-allow-start/end`（成对）或单行 `csb-identity-allow`；
+  定位在原始文本上做（抹注释会把标记一起抹掉——这个坑也踩了一次）。
+- 新增**判据自检**：造一处函数实参形态硬编码，必须被本判据抓到（防判据自己假绿）。
+- `scripts/community-digest.js`：`AGENT_NAME === '若兰' ? '🌸 '` 改为按实例身份取 emoji（取不到用中性标题，不猜）。
+- `lib/core/bid-signal.js`：`KNOWN_PEERS` 显式标注为**数据**（peer 候选词表），与身份归属正交。
+
+**验证**：全量 **532/532**；变异测试 5/5 全被抓住（`csb-starter-kit/scripts/mutation-verify.js`）。
+
+
 ## v1.8.2（2026-11-28）— P0：主路径原子写 + 多进程锁 + 身份收口
 
 **症状**：`add`/`feedback`/`delete` 主路径仍是 `readFileSync + writeFileSync`。写到一半崩溃会把档案截断；两个进程同时写会后写覆盖先写。`lib/` 另有 21 处把「若兰」写成默认 actor/corrector/source，多租户下会把账记到别人名下。

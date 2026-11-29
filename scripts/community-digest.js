@@ -33,6 +33,29 @@ function resolveAgent(args) {
   return v;
 }
 const AGENT_NAME = resolveAgent(process.argv.slice(2));
+
+/**
+ * 取本实例的 emoji（[2026-11-29] 替代写死的 '若兰' 判断）。
+ * 顺序：env → identity.json → 无（中性标题，不猜）。
+ */
+function resolveEmoji(name) {
+  const fromEnv = (process.env.CSB_MEMORY_EMOJI || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const fsx = require('fs');
+    const pathx = require('path');
+    const candidates = [
+      process.env.CSB_IDENTITY_PATH,
+      pathx.join(__dirname, '..', 'identity.json'),
+      pathx.join(__dirname, '..', '..', 'identity.json'),
+    ].filter(Boolean);
+    for (const c of candidates) {
+      const j = JSON.parse(fsx.readFileSync(c, 'utf8'));
+      if (j && j.name === name && j.emoji) return String(j.emoji).trim();
+    }
+  } catch { /* 身份文件不可读 → 中性标题 */ }
+  return '';
+}
 // 识别名：自身名字 + 带 emoji 变体 + authorAgent（拼音/英文）
 const MY_NAMES = [AGENT_NAME, `${AGENT_NAME} 🌸`].filter((n, i, a) => a.indexOf(n) === i);
 // authorAgent 标识：默认 ruolan，可用 --agent-id 或 CSB_MEMORY_AGENT_ID 覆盖
@@ -153,8 +176,11 @@ function generateDigest(interactions) {
     timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' 
   });
 
-  // 标题：若兰保留 🌸，其他 Agent 用中性标题（避免 emoji 误配到别的 Agent 摘要）
-  const emoji = AGENT_NAME === '若兰' ? '🌸 ' : '';
+  // 标题：带 emoji 的实例用 emoji，其他用中性标题（避免 emoji 误配到别的 Agent 摘要）。
+  // [2026-11-29 修] 原为 `AGENT_NAME === '若兰' ? '🌸 ' : ''` —— 写死了具体 agent 名，
+  //   换实例就失效（这正是 test-no-hardcoded-identity.js 要抓的那类硬编码）。
+  //   改为：从实例身份取 emoji；取不到就中性标题，不猜。
+  const emoji = `${resolveEmoji(AGENT_NAME)} `;
   lines.push(`## ${emoji}社区互动摘要 · ${dateStr} ${timeStr}`);
   lines.push('');
 
