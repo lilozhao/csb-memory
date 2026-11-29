@@ -31,7 +31,9 @@ const tests = [
   { name: 'bid-p15.test.js (RFC v2.3 P-15 B)', file: 'bid-p15.test.js' },
   { name: 'skill-parity (技能包↔运行版单一真相)', file: 'test-skill-parity.js' },
   { name: 'atomic-identity (2026-11-28 P0 原子写/身份)', file: 'test-atomic-identity.js' },
-  { name: 'no-hardcoded-identity (2026-11-28 P0 身份收口)', file: 'test-no-hardcoded-identity.js' }
+  { name: 'no-hardcoded-identity (2026-11-28 P0 身份收口)', file: 'test-no-hardcoded-identity.js' },
+  // [2026-11-29 补] 追加缓冲上限：写失败时 flush 保留缓冲重试，此前**无上限** → 内存泄漏
+  { name: 'buffer-cap (2026-11-29 缓冲上限/失败口径)', file: 'test-buffer-cap.js' }
 ];
 
 async function runAllTests() {
