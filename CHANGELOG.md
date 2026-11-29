@@ -1,3 +1,13 @@
+## 1.8.3 (2026-11-29)
+
+fix(P0): evolution 哈希链加锁 + verifyEvolution 接入健康巡检（灼评 F-12）
+
+- `appendEvolution` 读链尾→算哈希→追加整体进文件锁（复用 lib/core/atomic withFileLock，锁超时抛错不降级直写）
+- `linkMany` 批量段整体持锁（`linkManyLocked`），审计追加改 `appendLineSync`（O_APPEND+fsync）
+- `scripts/health-check.js` 新增「🔗 审计链」检查：链断/哈希重复必报（此前 verifyEvolution 只在 test/迁移脚本被调用，分叉了不可见）
+- `test/evolution-concurrent.test.js` 双组：控制组真并发无锁必分叉（证明校验器能红）+ 修复组 3 进程×8 条=24 全唯一链完整
+- 测试曾现假绿：execFileSync 排队执行使控制组全绿，已改 spawn 真并发
+
 # CHANGELOG · csb-memory
 
 ## v1.8.2（2026-11-28）— P0：主路径原子写 + 多进程锁 + 身份收口

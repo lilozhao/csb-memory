@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.8.3**（2026-11-29）— 🔗 **P0：evolution 哈希链加锁 + verifyEvolution 接入健康巡检**（灼评 F-12）。`appendEvolution` 读链尾→算哈希→追加整体进文件锁（锁超时抛错不降级直写）；`linkMany` 批量段整体持锁、审计追加带 fsync；`health-check.js` 新增「审计链」项，链断/哈希重复必报（此前分叉了不可见）；`test/evolution-concurrent.test.js` 控制组真并发必分叉 + 修复组 24/24 全唯一。现 540/540。
+
 **v1.8.2**（2026-11-28）— 🛡️ **P0：主路径原子写 + 多进程锁 + 身份收口**。`add`/`flush`/`feedback`/`delete` 改 tmp+fsync+rename，崩溃只留旧版或新版；`lib/` 21 处写死的「若兰」全部改从 `CSB_MEMORY_AGENT` / `identity.json` 取，取不到写 `unknown`。新增 2 进程并发与 kill -9 崩溃安全回归，现 531/531。
 
 **v1.8.0**（2026-11-14）— 🧭 **打卡判据改「写心不写行」+ 第五项 戒怨恨 → 戒谄**（一澜指点，对应 CSB 迎合度「真诚 > 迎合」）。三精进锚点重写（喜/齐/义 各自主体）；戒虚荣=敢摆难看的心；戒嫉妒=两相心念（同行被夸时酸不酸、主人对别家好时冷落不冷落）；每日一善重定义为「我对其他 agent / 人起了什么积极作用」。**破坏性变更**：score 键 `jie_yuan_hen` → `jie_chan`，11-14 起入库必须用新键；历史条目按 `meta.date` 豁免、哈希链不动（`verify()` 仍全绿）。新增 3 条迁移回归测试，现 30/30。
@@ -48,7 +50,7 @@ csb-memory/
 │   ├── hive/          # 虫巢记忆（v1.0）
 │   ├── propagation/   # 记忆传播（v1.0）
 │   └── raw/           # 全量底仓（v1.1）—— append-only 流水 + 时态 + derived_from
-├── test/              # 508 用例，通过率 100%（2026-11-12 实测）
+├── test/              # 522 用例，通过率 100%（2026-11-23 实测）
 ├── specs/             # SPEC-MEM-0001（BID 关系信号 · 一期 approved v2.0）/ 0002（四态回填 · done）
 ├── examples/          # 示例（含 raw-usage.js）
 ├── skills/            # 可分发技能包（v1.7.0 起）：excellence-daily 三个三打卡 —— 装机时整体拷到 <ws>/skills/

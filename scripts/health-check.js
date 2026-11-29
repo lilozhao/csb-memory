@@ -189,6 +189,20 @@ function checkDream(checkDate) {
 }
 
 // ---------- ⑤ 备份 ----------
+// [2026-11-29 若兰] P0（灼评 F-12 后半）：verifyEvolution 此前只在 test/迁移脚本里被调用，
+// 运行时无人查链——分叉了既发生、又不可见。接进每日巡检：链断/哈希重复必报，退出码 3。
+function checkEvolution() {
+  const raw = require(path.join(__dirname, '..', 'lib', 'raw', 'raw'));
+  const v = raw.verifyEvolution();
+  const events = raw.readEvolution();
+  const unique = new Set(events.map((e) => e.hash)).size;
+  const ok = v.valid && unique === events.length;
+  const detail = ok
+    ? `审计链完整（${events.length} 条 · 哈希全唯一）`
+    : `审计链异常：${v.reason || '哈希重复'}（${unique}/${events.length} 唯一${v.brokenAt !== undefined ? ` · 断在 #${v.brokenAt}` : ''}）`;
+  return { ok, detail, issues: ok ? [] : [detail] };
+}
+
 function checkBackup(checkDate) {
   if (!fs.existsSync(BACKUP_LOG)) {
     return { ok: false, detail: 'backup.log 不存在', issues: ['备份日志缺失'] };
@@ -226,6 +240,7 @@ function main() {
     volume: checkVolume(checkDate, prevDate),
     entries: checkEntries(checkDate),
     raw: checkRaw(),
+    evolution: checkEvolution(),
     dream: checkDream(checkDate),
     backup: checkBackup(checkDate),
   };
@@ -245,7 +260,7 @@ function main() {
   // 输出报告
   console.log(`🌡️ 记忆系统健康巡检 · ${checkDate}`);
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  const icons = { volume: '📊 数据量', entries: '🚪 入口', raw: '🗄️ RAW', dream: '🌙 蒸馏', backup: '💾 备份' };
+  const icons = { volume: '📊 数据量', entries: '🚪 入口', raw: '🗄️ RAW', evolution: '🔗 审计链', dream: '🌙 蒸馏', backup: '💾 备份' };
   for (const [key, r] of Object.entries(results)) {
     console.log(`${r.ok ? '✅' : '⚠️'} ${icons[key]}: ${r.detail}`);
   }
