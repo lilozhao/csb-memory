@@ -19,6 +19,10 @@ const tests = [
   { name: 'raw.js (v1.1)', file: 'test-raw.js' },
   { name: 'sync-fidelity.js (2026-11-01 逐字保真)', file: 'test-sync-fidelity.js' },
   { name: 'evolution.js (P0-4)', file: 'test-evolution.js' },
+  // [2026-11-29 接入] evolution-concurrent：上游 0d7d8b1 带了并发回归，
+  //   但**没接进本运行器** —— 于是 `npm test` 根本不跑它（工具存在 ≠ 被调用）。
+  //   该用例正是「控制组真并发必分叉 / 修复组 24/24 全唯一」的判据，不跑等于没修。
+  { name: 'evolution-concurrent (2026-11-29 P0 并发回归)', file: 'evolution-concurrent.test.js' },
   { name: 'experience.js (Harness² C3)', file: 'test-experience.js' },
   { name: 'promotion-gate.js (P0-2)', file: 'test-promotion.js' },
   { name: 'type-infer.js (dream 断供修复)', file: 'test-type-infer.js' },
@@ -56,10 +60,20 @@ async function runAllTests() {
       console.log(output);
       
       // 提取测试结果
+      // [2026-11-29 修] 两种输出格式都要数：
+      //   ① 本仓老格式「通过: N\n失败: M」（自写 assert 的文件）
+      //   ② node:test 的「ℹ pass N / ℹ fail M」（bid-*.test.js、evolution-concurrent.test.js 等）
+      //   原来只认 ① → ②那批文件**用例数一个都不计**，汇总写着「536 通过 · 100%」，
+      //   实际跑的用例比这多。绿灯没错，**数字在说谎**。
       const match = output.match(/通过: (\d+)\n失败: (\d+)/);
       if (match) {
         totalPassed += parseInt(match[1]);
         totalFailed += parseInt(match[2]);
+      } else {
+        const p = output.match(/^ℹ pass (\d+)/m);
+        const f = output.match(/^ℹ fail (\d+)/m);
+        if (p) totalPassed += parseInt(p[1]);
+        if (f) totalFailed += parseInt(f[1]);
       }
     } catch (error) {
       console.log(`❌ 测试失败: ${error.message}`);
