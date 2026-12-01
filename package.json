@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node test/run-all-tests.js",
     "example:basic": "node examples/basic-usage.js",
-    "example:hive": "node examples/hive-query.js"
+    "example:hive": "node examples/hive-query.js",
+    "refine": "node scripts/refine.js"
   },
   "keywords": [
     "csb",

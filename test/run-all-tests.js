@@ -37,7 +37,8 @@ const tests = [
   { name: 'atomic-identity (2026-11-28 P0 原子写/身份)', file: 'test-atomic-identity.js' },
   { name: 'no-hardcoded-identity (2026-11-28 P0 身份收口)', file: 'test-no-hardcoded-identity.js' },
   // [2026-11-29 补] 追加缓冲上限：写失败时 flush 保留缓冲重试，此前**无上限** → 内存泄漏
-  { name: 'buffer-cap (2026-11-29 缓冲上限/失败口径)', file: 'test-buffer-cap.js' }
+  { name: 'buffer-cap (2026-11-29 缓冲上限/失败口径)', file: 'test-buffer-cap.js' },
+  { name: 'refine (2026-12-02 W1 提案→落盘→回滚)', file: 'refine.test.js' }
 ];
 
 async function runAllTests() {

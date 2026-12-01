@@ -1,0 +1,22 @@
+{
+  "trigger": "manual",
+  "scope": "local",
+  "summary": "把「先重取证据再下结论」沉淀为一条经验",
+  "rationale": "同一条判据 30 天内误报两次",
+  "evidence": ["raw:raw_mfp2k1_ab12", "file:scripts/guard-all.js:42", "cmd:node test/refine.test.js"],
+  "expectedOutcome": "下次同类误报前先跑一次证据重取命令",
+  "edits": [
+    {
+      "action": "create",
+      "kind": "experience",
+      "id": "exp_evidence_refetch_first",
+      "title": "同一判据重复误报时，先重取证据再下结论",
+      "content": "先重取证据（原始行/复算命令），再判断；自述与二手转述不算证据。",
+      "provenance": ["raw:raw_mfp2k1_ab12"],
+      "expiry": "never",
+      "side_effects": "none",
+      "experience_scope": "skill"
+    }
+  ],
+  "anchor": { "kind": "pre", "sha": "a9577e0", "dirty": false }
+}

@@ -1,3 +1,15 @@
+## 未发布（2026-12-02）· W1 CSB-REFINE 回路
+
+feat(W1): 提案 → 确定性落盘 → 回滚（`scripts/refine.js`）
+
+- 入口：`--dry-run` / `--apply` / `--rollback <id>` / `--list [--json] [--since 7d]`
+- 7 条 fail-closed 校验：受保护段 · 证据锚 · create 重名 / update 不存在 · 版本 +1 · community L3 非自签 · 落盘前重读（entry changed during planning）· 落盘后 `verifyEvolution`
+- 复用：`lib/core/atomic.js`（原子写/文件锁/appendLineSync）、`lib/raw`（哈希链）、`lib/experience`（四硬字段校验）
+- 历史：`data/refinement_history.jsonl`（append-only，只存 sha256/len/diff）；undo 快照 `data/refinement_undo/<id>.json`（30 天保留，可清理）
+- 回滚：update/deprecate 写回 before；create → deprecate；undo 缺失 → `needs_manual` + exit 1（不假装成功）
+- v1 落点仅 memory + experience；lesson/correction/skill/prompt 返回 `E_UNSUPPORTED_KIND`（fail-closed，W4 再补）
+- 测试：`test/refine.test.js` 18 例（11 负例 + 7 正例）全绿；已接入 `test/run-all-tests.js`
+
 ## 1.8.3 (2026-11-29)
 
 fix(P0): evolution 哈希链加锁 + verifyEvolution 接入健康巡检（灼评 F-12）
