@@ -9,6 +9,7 @@ const path = require('path');
 const os = require('os');
 const raw = require('../lib/raw/raw');
 const core = require('../lib/core/memory');
+const { businessDay } = require('../lib/core/business-day');
 
 // 使用临时目录隔离测试数据
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-memory-raw-'));
@@ -54,26 +55,26 @@ test('append 多类型流水（tool_result / decision）', () => {
 });
 
 test('query 按天读取全部', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDay();
   const all = raw.query(today);
   assert.strictEqual(all.length, 4);
 });
 
 test('query 按 state 过滤', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDay();
   const burning = raw.query(today, { state: 'burning' });
   assert.ok(burning.length >= 4, '全部初始为 burning');
 });
 
 test('query 按 keyword 过滤', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDay();
   const kw = raw.query(today, { keyword: '拍板' });
   assert.strictEqual(kw.length, 1);
   assert.ok(kw[0].content.includes('拍板'));
 });
 
 test('query 按 session 过滤', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDay();
   const a2a = raw.query(today, { session: 'a2a' });
   assert.strictEqual(a2a.length, 2);
 });
