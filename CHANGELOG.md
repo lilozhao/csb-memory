@@ -1,3 +1,18 @@
+## 1.13.4 (2026-12-02) · 传播伦理读真实字段 + SPLIT-T 闸门 + selfcheck 走 businessDay
+
+fix: `lib/propagation/ethics-validation.js` 原先读 `entry.privacy`，而全库档案里该字段出现 **0 次**
+（schema 写的是 `visibility`，7054 处）⇒ `entry.privacy` 恒为 undefined，①隐私 与 ④信任 两条拦截
+**从有代码那天起一次都没触发过**。阿轩与思源两家 11-06 独立实测发现。
+
+- 修法选「改代码」不选「迁数据」：优先 `visibility`，保留 `privacy` 作旧字段回落（双读，不新增写入）
+- 新增 `sealed` 判据：协议级封印，任何路径不传播（含本机）
+- 补 5 条测试：真实字段 private/sealed 必拦 + **反向自测**（旧实现必须放行、新实现必须拦住，
+  两者结论不同，否则等于没修）+ 旧字段兼容 + 冲突取严
+- `scripts/check-cst-timezone.js` 增规则 `CST-UTC-SPLIT-T`（`toISOString().split('T')[0]` 这一形态此前漏网）
+- `excellence-checkin.js` 双副本：`cst-ok` 标注从注释行挪到真正违规那行（标错位置=豁免失效）
+- `skills/excellence-daily/bin/selfcheck.js`：`localToday()` 改 `businessDay()`（原 `getTimezoneOffset` 在 TZ=UTC 时少一天）
+- 上一轮 `npm test` 被 SIGTERM 打断未验证 → 本轮完整跑完 **663/663**
+
 ## 1.13.3 (2026-12-02) · CST 时区口径收口（一澜定：CSB 不用 UTC）
 
 fix: 全仓 30 余处 UTC / 进程时区依赖写法清零，并加机械闸门防回归
