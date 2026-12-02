@@ -1,3 +1,17 @@
+## 1.10.0 (2026-12-02) · W2 异构评审闸门（shadow）
+
+feat(W2): 提案进 `--apply` 前加一道「不是自己评自己」的闸（`lib/refine-review.js` + `scripts/refine-review.js`）
+
+- 判定：pass / reject / unverified / invalid；`unverified` 不得累计成通过
+- R1 信息剥夺：`readingOrder` 必须显式声明先证据后自评，顺序倒置即拒
+- R4 先自证伪：`shouldRefine=true` 前必须回答「如果不该沉淀，最可能是什么形态」（≥8 字）
+- 证据覆盖：提案的每个证据锚评审者都得看过，缺一即拒
+- 异构（D4）：**不同模型权重**才算异构；须带 `providerModelId`（provider 返回的 id）、`host`、Ed25519 签名
+- 绑定：结论带 `proposalDigest`，换一份提案不能复用旧评审
+- 模式：`CSB_REFINE_REVIEW_MODE=off|shadow|enforce`，**默认 shadow（只记不拦）**，两周数据后再转 enforce
+- 接线：`refine.js --review <file>`；history 落 `review:{mode,status,decision,verifier}`；enforce 下非 pass 返回 `E_REVIEW_BLOCKED`
+- 测试：`test/refine-review.test.js` 17 例（12 判定 + 5 接线）全绿
+
 ## 1.9.0 (2026-12-02) · W1 CSB-REFINE 回路
 
 feat(W1): 提案 → 确定性落盘 → 回滚（`scripts/refine.js`）

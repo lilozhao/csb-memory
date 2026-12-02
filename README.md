@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.10.0**（2026-12-02）— 🛡️ **W2 异构评审闸门（shadow）**。提案进 `--apply` 前多一道「不是自己评自己」的判定：`lib/refine-review.js` + `scripts/refine-review.js`。四值出口 pass / reject / unverified / invalid（`unverified` 不得累计成通过）；R1 要求 `readingOrder` 显式声明先证据后自评；R4 要求给 true 前回答「如果不该沉淀，最可能是什么形态」；证据锚必须全覆盖；异构判据落到**不同模型权重** + `providerModelId` + `host` + Ed25519 签名；结论绑定 `proposalDigest`，防复用旧评审。默认 **shadow（只记不拦）**，`CSB_REFINE_REVIEW_MODE=off|shadow|enforce`。新增 `test/refine-review.test.js` 17 例。
+
 **v1.9.0**（2026-12-02）— 🔁 **W1：CSB-REFINE 回路（提案 → 确定性落盘 → 回滚）**。`scripts/refine.js`：模型只提改稿（结构化 JSON），落盘由确定性代码执行。7 条 fail-closed 校验（受保护段 / 证据锚 / create 重名 / update 不存在 / 版本必须 +1 / community L3 非自签 / 落盘前重读防并发改动），落盘后 `verifyEvolution` 复验哈希链；history 只存 sha256+len+diff，undo 快照 30 天；回滚支持 create→deprecate、update/deprecate 写回 before，undo 缺失返回 `needs_manual` 且退出码 1。复用 atomic.js / raw 哈希链 / experience 四硬字段，不重造零件。v1 落点仅 memory + experience，其余 kind 返回 `E_UNSUPPORTED_KIND`（fail-closed）。新增 `test/refine.test.js` 18 例（11 负例 + 7 正例）。
 
 **v1.8.3**（2026-11-29）— 🔗 **P0：evolution 哈希链加锁 + verifyEvolution 接入健康巡检**（灼评 F-12）。`appendEvolution` 读链尾→算哈希→追加整体进文件锁（锁超时抛错不降级直写）；`linkMany` 批量段整体持锁、审计追加带 fsync；`health-check.js` 新增「审计链」项，链断/哈希重复必报（此前分叉了不可见）；`test/evolution-concurrent.test.js` 控制组真并发必分叉 + 修复组 24/24 全唯一。现 540/540。
