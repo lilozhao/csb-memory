@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.13.1**（2026-12-02）— 📏 **W2 shadow 观察期可测量**。`node scripts/refine-review.js --shadow-stats`：四项门槛机械核算（观察 ≥14 天 / ≥3 个不同模型真实签名 / unverified <20% / 无假通过），退出码 `0` 可转 enforce、`1` 仍在观察。**分母修正**：unverified 比例的分母是「已评审事件」而非全部事件——没样本时报「未测」，不报 0%（0 条评审也算达标就是假绿）。
+
 **v1.13.0**（2026-12-02）— 🎯 **W6 相关性摘要注入**。`lib/relevance-summary.js` + `scripts/refine-context.js`：冷边界按当前目标从记忆里取 ≤48 词（`3.0×goalOverlap + 最近 4 条 2.0→1.0`），带状态指纹防重复注入（同 goal + 同状态 → exit 3 跳过）。中文按二元组切词（逐字会被「的/了/在」骗），词数按字计，截断必标 `truncated`。`[cron:...]` 提示与裸命令串不进摘要。新增 `test/relevance-summary.test.js` 22 例。
 
 **v1.12.0**（2026-12-02）— ⏱ **W3 触发器状态机**。`scripts/refine-check.js`：六项体检（SELF_STATE 过期 / EXPERIENCE 过期 / refinement_history 空窗 / TODO 停滞 / CHARTER 14.13 节拍 / 核验被禁用），退出码 `0` 全绿 / `1` 逾期 / `2` 配置或禁用。两条设计纪律：**skip ≠ pass**（未启用要看得见）、**失败轮次不推进 `lastOkAt`**（节拍账本不许自己给自己盖章）。新增 `test/refine-check.test.js` 11 例。

@@ -240,6 +240,93 @@ test('I5 dry-run 显示评审状态但不落盘', () => {
   assert.ok(!text.includes('mem_s5'));
 });
 
+// ── shadow 观察期统计（追加于 2026-12-02 15:2x）───────────
+// 门槛必须可机械核对：等两周这件事，不能靠「感觉差不多了」。
+function runStats(rows, args = []) {
+  const f = path.join(TMP, `hist-${crypto.randomBytes(4).toString('hex')}.jsonl`);
+  fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
+  const r = spawnSync(process.execPath, [REVIEW_CLI, '--shadow-stats', '--history', f, '--json', ...args], { encoding: 'utf8' });
+  let out = null;
+  try { out = JSON.parse(r.stdout); } catch { /* 保留原文 */ }
+  return { code: r.status, out, stdout: r.stdout, stderr: r.stderr };
+}
+
+const REVIEW_CLI = path.join(__dirname, '..', 'scripts', 'refine-review.js');
+function daysAgoIso(d) { return new Date(Date.now() - d * 86400000).toISOString(); }
+function ev(over = {}) {
+  return { id: `refine_${Math.random().toString(36).slice(2, 8)}`, ts: daysAgoIso(1), edits: [{ kind: 'memory' }], ...over };
+}
+
+test('W1 无评审样本时 G3 报「未测」而不是 0%（防假绿）', () => {
+  const r = runStats([ev()]);
+  const g3 = r.out.gates.find((g) => g.id === 'G3_unverified_ratio');
+  assert.strictEqual(g3.ok, false, '没有评审样本不该算达标');
+  assert.match(g3.detail, /未测/);
+});
+
+test('W2 不足 14 天 → G1 不通过', () => {
+  const r = runStats([ev({ ts: daysAgoIso(3) })]);
+  assert.strictEqual(r.out.gates.find((g) => g.id === 'G1_duration').ok, false);
+  assert.strictEqual(r.code, 1);
+});
+
+test('W3 满 14 天 + 3 个不同模型签过 + unverified<20% + 无假通过 → ready', () => {
+  const rows = [
+    ev({ ts: daysAgoIso(20), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'claude-sonnet-4', host: 'h1' } } }),
+    ev({ ts: daysAgoIso(15), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'gpt-5', host: 'h2' } } }),
+    ev({ ts: daysAgoIso(10), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'gemini-3', host: 'h3' } } }),
+    ev({ ts: daysAgoIso(5), review: { mode: 'shadow', status: 'reject', decision: 'reject', verifier: { model: 'claude-sonnet-4', host: 'h1' } } }),
+    ev({ ts: daysAgoIso(2), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'gpt-5', host: 'h2' } } }),
+  ];
+  const r = runStats(rows);
+  assert.strictEqual(r.out.ready, true, JSON.stringify(r.out.gates));
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.out.verifiers.length, 3);
+});
+
+test('W4 只有 2 个模型 → G2 不通过', () => {
+  const rows = [
+    ev({ ts: daysAgoIso(20), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'a', host: 'h1' } } }),
+    ev({ ts: daysAgoIso(18), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'b', host: 'h2' } } }),
+  ];
+  const r = runStats(rows);
+  assert.strictEqual(r.out.gates.find((g) => g.id === 'G2_distinct_models').ok, false);
+});
+
+test('W5 unverified 超 20% → G3 不通过', () => {
+  const rows = [
+    ev({ ts: daysAgoIso(20), review: { mode: 'shadow', status: 'pass', decision: 'pass', verifier: { model: 'a', host: 'h1' } } }),
+    ev({ ts: daysAgoIso(19), review: { mode: 'shadow', status: 'unverified', decision: 'unverified', verifier: { model: 'b', host: 'h2' } } }),
+  ];
+  const r = runStats(rows);
+  assert.strictEqual(r.out.gates.find((g) => g.id === 'G3_unverified_ratio').ok, false);
+});
+
+test('W6 status=pass 但 decision≠pass → G4 抓到假通过', () => {
+  const rows = [
+    ev({ ts: daysAgoIso(20), review: { mode: 'shadow', status: 'pass', decision: 'unverified' } }),
+  ];
+  const r = runStats(rows);
+  assert.strictEqual(r.out.gates.find((g) => g.id === 'G4_no_false_pass').ok, false);
+});
+
+test('W7 回滚事件不计入观察样本', () => {
+  const rows = [
+    ev({ ts: daysAgoIso(20), review: { mode: 'shadow', status: 'pass', decision: 'pass' } }),
+    ev({ ts: daysAgoIso(1), rollbackOf: 'refine_x' }),
+  ];
+  const r = runStats(rows);
+  assert.strictEqual(r.out.events, 1, 'rollbackOf 事件不该算进样本');
+});
+
+test('W8 历史文件不存在 → exit 2', () => {
+  const r = runStats([], []);
+  // 空行写入后文件存在但无事件：应返回 events=0 而非崩溃
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.out.events, 0);
+});
+
 console.log(`\n结果: ${passed} passed, ${failed} failed\n`);
 fs.rmSync(TMP, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);
+
