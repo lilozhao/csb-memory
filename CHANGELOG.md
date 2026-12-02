@@ -1,3 +1,16 @@
+## 1.13.0 (2026-12-02) · W6 相关性摘要注入
+
+feat(W6): 冷边界按目标取记忆（≤48 词），全量记忆不必常驻
+
+- `lib/relevance-summary.js`：排序 `3.0×goalOverlap + recency(2.0/1.667/1.333/1.0)`，每条带 score 拆分
+- `scripts/refine-context.js`：`--goal/--state/--json/--peek/--force`；退出码 `0` 注入 / `3` 指纹相同跳过 / `2` 错误
+- 指纹 = `sha256(goal + 状态摘要 + 选中 id)`，同状态不重复注入
+- 中文按**二元组**切词（逐字时「的/了/在」命中一切，实测被骗出 0.75 覆盖率）
+- 词数**按字计**（tokenize 的二元组只能算相关性，不能当预算单位）
+- 截断按字符边界切并标 `truncated`（二元组拼回去会重复字符，实测出过 62 词越界）
+- 低价值过滤：`[cron:...]` 提示词、裸命令串不进摘要，被挡的进 `skipped[]` 带 reason
+- 测试 `test/relevance-summary.test.js` 22 例全绿（含提案两条验收）
+
 ## 1.12.0 (2026-12-02) · W3 触发器状态机
 
 feat(W3): `scripts/refine-check.js` —— 把「该发生却没发生」变成可判定读数（exit 0/1/2）

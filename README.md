@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.13.0**（2026-12-02）— 🎯 **W6 相关性摘要注入**。`lib/relevance-summary.js` + `scripts/refine-context.js`：冷边界按当前目标从记忆里取 ≤48 词（`3.0×goalOverlap + 最近 4 条 2.0→1.0`），带状态指纹防重复注入（同 goal + 同状态 → exit 3 跳过）。中文按二元组切词（逐字会被「的/了/在」骗），词数按字计，截断必标 `truncated`。`[cron:...]` 提示与裸命令串不进摘要。新增 `test/relevance-summary.test.js` 22 例。
+
 **v1.12.0**（2026-12-02）— ⏱ **W3 触发器状态机**。`scripts/refine-check.js`：六项体检（SELF_STATE 过期 / EXPERIENCE 过期 / refinement_history 空窗 / TODO 停滞 / CHARTER 14.13 节拍 / 核验被禁用），退出码 `0` 全绿 / `1` 逾期 / `2` 配置或禁用。两条设计纪律：**skip ≠ pass**（未启用要看得见）、**失败轮次不推进 `lastOkAt`**（节拍账本不许自己给自己盖章）。新增 `test/refine-check.test.js` 11 例。
 
 **v1.11.0**（2026-12-02）— 🧬 **W4 经验 → 技能资产化（C6）**。`lib/skill-card.js` + `scripts/skill-promote.js`：skill-card 契约 + **可执行验证**——测试必须绿，且把实现换成 mutant 后必须红（否则判 `E_TEST_ALWAYS_GREEN`，证明测试真在测实现）。门槛全过才生成 W1 refine 事件，落盘后可用 `--rollback` 整体移除。`refine.js` 补上 `kind: skill`（此前 fail-closed 拒绝），并加手写技能保护：目标目录无 `.csb-refine.json` 标记则拒绝覆盖。`SKILLS_ROOT` 参数化，默认 `~/.openclaw/skills`。新增 `test/skill-promote.test.js` 13 例。
