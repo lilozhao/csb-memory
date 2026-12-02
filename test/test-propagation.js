@@ -53,6 +53,41 @@ test('ethics: trusted 需要 Trust ≥ 0.6', () => {
   assert.strictEqual(high.pass, true);
 });
 
+// ── [2026-11-06 A-Xuan/思源 两家独立实测的漏洞] ─────────────────────
+// 上面所有用例都在传 `privacy`，而**生产档案里 privacy 字段出现 0 次**（schema 写的是 visibility）。
+// 也就是说：这套测试一直在测「手工喂进去的 privacy」，从没测过「真实条目长什么样」。
+// 生产里 entry.privacy 恒为 undefined ⇒ ①④ 两条拦截一次都触发不了。
+// 下面三条就是为了堵这个洞：用**真实字段名**、并做**反向自测**。
+test('ethics: 真实字段 visibility=private 必须拦（此前是漏的）', () => {
+  const r = ethics.validate({ content: '家庭地址', visibility: 'private' });
+  assert.strictEqual(r.pass, false, 'visibility=private 竟然放行了 —— 生产数据走的就是这条路径');
+});
+
+test('ethics: 真实字段 visibility=sealed 必须拦', () => {
+  const r = ethics.validate({ content: '普通内容', visibility: 'sealed' });
+  assert.strictEqual(r.pass, false, 'sealed 是协议级封印，任何路径都不得传播');
+});
+
+test('ethics: 反向自测 —— 把字段读回 privacy 必须变红', () => {
+  // 模拟「修之前的实现」：只认 entry.privacy
+  const legacy = (entry) => !(entry.privacy === 'private');
+  const modern = (entry) => ethics.validate(entry).pass;
+  const realEntry = { content: '家庭地址', visibility: 'private' };  // 生产真实形状
+  assert.strictEqual(legacy(realEntry), true, '旧实现应当放行（这就是那个洞）');
+  assert.strictEqual(modern(realEntry), false, '新实现必须拦住它');
+  assert.notStrictEqual(legacy(realEntry), modern(realEntry), '新旧实现结论必须不同，否则这次修复没生效');
+});
+
+test('ethics: 旧字段 privacy 仍兼容（双读）', () => {
+  const r = ethics.validate({ content: '家庭地址', privacy: 'private' });
+  assert.strictEqual(r.pass, false, '旧字段不能因为改字段名就失效');
+});
+
+test('ethics: visibility 优先于 privacy（fields 冲突时取更严）', () => {
+  const r = ethics.validate({ content: 'x', visibility: 'private', privacy: 'public' });
+  assert.strictEqual(r.pass, false, 'visibility 说 private、privacy 说 public，应取严');
+});
+
 test('ethics: validateOrBlock 阻断返回 null', () => {
   const blocked = ethics.validateOrBlock({ content: '密钥 abc', privacy: 'public' });
   assert.strictEqual(blocked, null);

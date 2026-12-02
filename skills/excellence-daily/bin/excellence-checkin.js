@@ -273,10 +273,10 @@ function checkin(input) {
 
 function addDays(dateStr, n) {
   // 纯日历加减：以 UTC 正午为锚（避开任何 DST/偏移边界），输出只取日期部分。
-  // cst-ok: 纯日期运算，不产生"此刻属于哪一天"的判断
+  // 纯日期运算，不产生"此刻属于哪一天"的判断
   const d = new Date(dateStr + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
+  return d.toISOString().slice(0, 10);   // cst-ok: 纯日历加减，锚点已是 UTC 正午
 }
 
 // ── main ─────────────────────────────────────────────────

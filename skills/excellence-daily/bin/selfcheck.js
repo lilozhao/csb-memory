@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { businessDay } = require('../lib/business-day');   // CST-01
 'use strict';
 /**
  * selfcheck.js —— 三个三推广包 · 装机自检（2026-11-12 加 · W-58）
@@ -31,8 +32,8 @@ const { spawnSync } = require('child_process');
 const SKILL_DIR = path.join(__dirname, '..');
 const CLI = path.join('skills', 'excellence-daily', 'bin', 'excellence-checkin.js');
 
-const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-  .toISOString().slice(0, 10);
+// CST-01：偏移写死 +08:00，不读进程 TZ（原 getTimezoneOffset 写法在 TZ=UTC 时会少一天）
+const localToday = () => businessDay();
 
 const checks = [];
 function check(name, fn) {

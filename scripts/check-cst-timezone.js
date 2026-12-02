@@ -54,6 +54,12 @@ const RULES = [
     fix: "改用 businessDay() / businessDayOf()",
   },
   {
+    id: 'CST-UTC-SPLIT-T',
+    re: /\.toISOString\(\)\.split\(\s*['\"]T['"]\)\s*\.?\[?\s*0\s*\]?/,
+    why: '按 UTC 取日期部分（split 写法）：北京时间 00:00–08:00 会归到前一天',
+    fix: '改用 businessDay() / businessDayOf()（lib/core/business-day）',
+  },
+  {
     id: 'CST-UTC-TIMESTAMP',
     re: /new Date\(\s*\)\.toISOString\(\)/,
     why: '取当前时刻写成 UTC（尾缀 Z），落盘比本地差 8 小时',
