@@ -1,4 +1,4 @@
-## 未发布（2026-12-02）· W1 CSB-REFINE 回路
+## 1.9.0 (2026-12-02) · W1 CSB-REFINE 回路
 
 feat(W1): 提案 → 确定性落盘 → 回滚（`scripts/refine.js`）
 
