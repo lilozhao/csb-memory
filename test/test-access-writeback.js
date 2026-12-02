@@ -92,10 +92,22 @@ core.query({ agent: AGENT });
 core.flushAccess();
 ok('A3 三次 query 后 access_count = 3（累加不是覆盖）', countOf(allIds[0]) === 3, `实得 ${countOf(allIds[0])}`);
 
-// ── A3b last_access 应被刷新到今天 ──
-const today = new Date().toISOString().slice(0, 10);
+// ── A3b last_access 应被刷新到今天（业务日）──
+// 2026-11-09：原用 toISOString（UTC），东八区 08:00 前必假红。
+// 2026-12-02（MEM-23）：改用 business-day 单点定义 —— 这里原先是拿进程的
+//   getTimezoneOffset() 自己算「本地日」，容器 TZ=UTC 时它会退化成 UTC 日，
+//   于是每天 00:00–08:00 依然必红，只是换了个地方犯同样的错。
+//   判据只认业务日，不认进程时区。
+const { businessDay } = require('../lib/core/business-day');
+const today = businessDay();
 const block0 = raw().match(new RegExp(`id: "${allIds[0]}"[\\s\\S]*?last_access: "([^"]+)"`));
-ok('A3b last_access 已刷新为今天', block0 && block0[1].startsWith(today), block0 ? block0[1] : '未找到');
+ok('A3b last_access 已刷新为今天（业务日）', block0 && block0[1].startsWith(today), block0 ? block0[1] : '未找到');
+// A3c：再加一条不依赖"日"的判据 —— 差值 < 5s。跨日边界时这条仍然成立，
+//      避免整条断言在 23:59:59 附近因为"刚跨天"抖动。
+{
+  const t = block0 ? Date.parse(block0[1]) : NaN;
+  ok('A3c last_access 与当前时刻相差 < 5s', Number.isFinite(t) && Math.abs(Date.now() - t) < 5000, block0 ? block0[1] : '未找到');
+}
 
 // ── A4 只 patch 不存在的 id → missing 计数（拒绝要计分，不静默）──
 const r = core.patchAccessCounts(raw(), new Map([['mem_not_exist_xyz', 1]]));

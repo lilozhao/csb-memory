@@ -131,11 +131,16 @@ function checkEntries(checkDate) {
 
 // ---------- ③ RAW 底仓 ----------
 function checkRaw() {
+  // M-06：巡检要验链，必须真的调用 raw 模块（此前 checkEvolution 里局部 require，
+  //   checkRaw 里没有 —— 于是"加验链"只加在了另一处，本处仍是只数条数）
+  const raw = require('../lib/raw/raw');
+  raw.setRawDir(RAW_DIR);
   if (!fs.existsSync(RAW_DIR)) {
     return { ok: false, detail: 'RAW 底仓目录不存在！', issues: ['RAW 目录缺失'] };
   }
-  const files = fs.readdirSync(RAW_DIR).filter((f) => f.endsWith('.jsonl'));
+  const files = fs.readdirSync(RAW_DIR).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f));
   let total = 0, sealed = 0, burning = 0;
+  let corruptLines = 0;
   for (const f of files) {
     const lines = fs.readFileSync(path.join(RAW_DIR, f), 'utf8').split('\n').filter(Boolean);
     total += lines.length;
@@ -144,7 +149,11 @@ function checkRaw() {
         const r = JSON.parse(l);
         if (r.state === 'sealed') sealed++;
         else if (r.state === 'burning') burning++;
-      } catch (e) { /* 跳过坏行 */ }
+      } catch (e) {
+        // M-06：坏行原先被 catch 掉只体现在"条数变少"，巡检永远发现不了截断。
+        //   现在计数并设阈值——≥1 条即报（底仓是证据，丢一行就是丢一条证据）。
+        corruptLines++;
+      }
     }
   }
   const burnRatio = total > 0 ? burning / total : 0;
@@ -153,10 +162,42 @@ function checkRaw() {
   if (burnRatio > 0.8 && total > 20) {
     issues.push(`RAW burning 占比过高（${(burnRatio * 100).toFixed(0)}%）— dream 蒸馏可能未运行`);
   }
+  if (corruptLines > 0) {
+    issues.push(`RAW 有 ${corruptLines} 行无法解析（截断/写入中断）— 用 lib/audit 的坏行定位器查行号`);
+  }
+
+  // ── M-04 / M-06：巡检必须验链 + 验底仓内容指纹 ────────────────────
+  // 此前 checkRaw 只数条数，"条数正常"就是绿 —— 链断了、行被改了，巡检一无所知。
+  let chain = { valid: null, count: 0 };
+  let rawIntegrity = { valid: null, rows: 0, unhashed: 0, tampered: [] };
+  try {
+    chain = raw.verifyEvolution();
+    if (chain.valid === false) {
+      issues.push(`哈希链断裂：${chain.reason}（brokenAt=${chain.brokenAt}，共 ${chain.count} 条）`);
+    }
+    rawIntegrity = raw.verifyRaw({ allowUnhashed: true });
+    if (rawIntegrity.tampered.length > 0) {
+      const t = rawIntegrity.tampered[0];
+      issues.push(`底仓内容被改：${rawIntegrity.tampered.length} 行指纹不符（首条 ${t.file}:${t.lineNo} id=${t.id || '?'}）`);
+    }
+  } catch (e) {
+    issues.push(`完整性校验执行失败：${e.message}（校验跑不起来 ≠ 校验通过）`);
+  }
+
   return {
     ok: issues.length === 0,
-    total, sealed, burning, issues,
-    detail: `RAW 共 ${total} 条 | 封口 ${sealed} | 燃烧中 ${burning}（${(burnRatio * 100).toFixed(0)}%）`,
+    total, sealed, burning, corruptLines,
+    chainValid: chain.valid, chainCount: chain.count,
+    rawIntegrity,
+    issues,
+    detail: `RAW 共 ${total} 条 | 封口 ${sealed} | 燃烧中 ${burning}（${(burnRatio * 100).toFixed(0)}%）`
+      + ` | 坏行 ${corruptLines} | 链 ${chain.valid === true ? '✅' : chain.valid === false ? '❌' : '未测'}`
+      // 指纹一栏要说实话：有行但没有一行带指纹 = 未覆盖，不能拿 ✅ 糊过去
+      + ` | 指纹 ${rawIntegrity.tampered.length > 0 ? '❌ 有篡改'
+        : rawIntegrity.hashed === 0 ? `未覆盖（${rawIntegrity.unhashed} 行均为历史数据）`
+        : `✅ ${rawIntegrity.hashed}/${rawIntegrity.rows}`
+          + (rawIntegrity.unhashed ? `·${rawIntegrity.unhashed} 行历史无指纹` : '')}`
+      ,
   };
 }
 

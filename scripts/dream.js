@@ -15,8 +15,16 @@
  *   node scripts/dream.js 2026-08-19      # 蒸馏指定日期
  *   node scripts/dream.js --agent 阿轩     # 指定 agent（每人跑自己的梦）
  *   node scripts/dream.js --all           # 蒸馏全部未蒸馏流水
+ *   node scripts/dream.js --allow-missing # 显式豁免「当日底仓缺失」（否则视为断供告警）
  *
  * 幂等：已封口（distilled_to 非空）的流水自动跳过。
+ *
+ * 退出码（2026-11-20 修：静默跑空 → 显性告警）：
+ *   0  正常（含幂等重跑：当日已全部封口）
+ *   2  未指定 agent
+ *   3  底仓断供：当日 jsonl 缺失 / 为空 / 0 条可解析（或 --all 时最近 7 天内缺日）
+ *   5  蒸馏停摆：当日有流水，但 0 条产出，且没有任何一条曾封口（≠ 幂等重跑）
+ * 每次运行都会打印一行 `DREAM_RESULT {json}`（机器可读），异常时另有 `DREAM_ALERT {json}`。
  */
 
 const fs = require('fs');
@@ -35,6 +43,70 @@ function resolveAgent(args) {
 }
 
 const AGENT = resolveAgent(process.argv.slice(2));
+const ALLOW_MISSING = process.argv.includes('--allow-missing');
+const TZ_NAME = process.env.CSB_TZ || 'Asia/Shanghai';
+
+/**
+ * 本地日期（默认 Asia/Shanghai）
+ *
+ * 2026-11-20 修：原来用 `new Date().toISOString().slice(0,10)`（UTC）。
+ * 容器 TZ=UTC，23:50 跑没事；但主机重启后的补偿运行发生在 04:52（本地），
+ * UTC 还是前一天 → 日期算错 → 读到不存在的底仓 → 「0 新增」静默退出。
+ * 判据：日期一律按 TZ_NAME 的日历日算，不按 UTC。
+ */
+function todayLocal(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ_NAME }).format(d);
+}
+
+/** 底仓供血体检：区分「文件不存在」「文件在但 0 条可解析」「正常」 */
+function inspectSupply(dateStr) {
+  const dir = raw.getRawDir();
+  const file = path.join(dir, `${dateStr}.jsonl`);
+  if (!fs.existsSync(dir)) return { status: 'dir_missing', dir, file, lines: 0, bad: 0 };
+  if (!fs.existsSync(file)) return { status: 'missing', dir, file, lines: 0, bad: 0 };
+  const rawLines = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
+  let ok = 0;
+  for (const l of rawLines) { try { JSON.parse(l); ok++; } catch (e) { /* 坏行计入 bad */ } }
+  const bad = rawLines.length - ok;
+  const bytes = fs.statSync(file).size;
+  if (ok === 0) return { status: 'empty', dir, file, lines: rawLines.length, bad, bytes };
+  return { status: 'ok', dir, file, lines: ok, bad, bytes };
+}
+
+function printAlert(kind, payload) {
+  console.log(`DREAM_ALERT ${JSON.stringify({ kind, ...payload })}`);
+}
+
+/** 断供告警（退出码 3） */
+function printSupplyAlert(sup, dateStr) {
+  const what = sup.status === 'missing' ? '不存在'
+    : sup.status === 'dir_missing' ? '底仓目录不存在'
+    : `存在但 0 条可解析（${sup.lines} 行 / ${sup.bad} 行损坏 / ${sup.bytes || 0} 字节）`;
+  console.log(`  🚨 断供告警：当日底仓流水 —— ${dateStr}.jsonl ${what}，本次未蒸馏任何流水（≠ 无内容可蒸）`);
+  console.log(`     路径：${sup.file}`);
+  if (sup.status === 'dir_missing') console.log(`     底仓目录：${sup.dir}`);
+  console.log(`     后果：该日 0 条结论新增；当日内容不进结构化记忆，事后也不会自动补蒸`);
+  console.log(`     常见原因：sync-daily 未跑 / 主机停机 / 日记源文件缺失 / 日期算错（UTC vs ${TZ_NAME}）`);
+  console.log(`     处置：先 node scripts/sync-daily.js ${dateStr} 再重跑本脚本；若该日确实无流水，加 --allow-missing 显式豁免`);
+  printAlert(`supply_${sup.status}`, { date: dateStr, path: sup.file, lines: sup.lines, bad: sup.bad, rc: 3 });
+  process.exitCode = 3;
+}
+
+/** 蒸馏停摆告警（退出码 5）：有料、没产出、且不是幂等重跑 */
+function printStallAlert(dateStr, r) {
+  console.log(`  🚨 蒸馏停摆告警：${dateStr} 有 ${r.total} 条流水，但 0 条产出（且无一条曾封口）`);
+  console.log(`     跳过原因分布：${fmtReasons(r.skipReasons)}`);
+  console.log(`     后果：当日内容全部停在 raw（burning → 随时间降权），不进入结构化记忆`);
+  console.log(`     判据：total>0 && distilled=0 && already_sealed=0`);
+  printAlert('distill_stalled', { date: dateStr, total: r.total, reasons: r.skipReasons, rc: 5 });
+  process.exitCode = 5;
+}
+
+function fmtReasons(reasons) {
+  const entries = Object.entries(reasons || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) return '无';
+  return entries.map(([k, n]) => `${k}=${n}`).join(' · ');
+}
 
 // 值得蒸馏的流水类型
 // 2026-11-09（一澜拍板方案 C）：加入 'event'，但 event 有额外门——
@@ -56,18 +128,23 @@ function mapType(rawType) {
   }
 }
 
-// 蒸馏一条流水 → 返回结论记忆（或 null 跳过）
+// 蒸馏一条流水 → 返回结论记忆（或跳过原因对象）
 // W-26：不再当场 raw.link（那条路每条都要全量扫底仓+重写整天文件），
 // 改为把 (流水id → 结论id) 收进 pending，由 dreamDate 末尾一次 linkMany 批量封口。
+//
+// 2026-11-20：跳过不再返回裸 null，一律带 reason —— 「静默跳过」是没法对账的，
+//   跑完必须能回答「这 N 条为什么没蒸」。也顺带兜住 content 缺失的脏行（原实现会抛异常）。
 function distill(stream, pending) {
   // 已蒸馏过的跳过（幂等）
-  if (stream.distilled_to && stream.distilled_to.length > 0) return null;
-  if (!DISTILLABLE.includes(stream.type)) return null;
+  if (stream.distilled_to && stream.distilled_to.length > 0) return { sealed: true };
+  const content = typeof stream.content === 'string' ? stream.content : '';
+  if (!content) return { skipped: true, reason: 'empty_content' };
+  if (!DISTILLABLE.includes(stream.type)) return { skipped: true, reason: 'type_not_distillable' };
   // 太短的不值得蒸馏
-  if (stream.content.length < 12) return null;
+  if (content.length < 12) return { skipped: true, reason: 'too_short' };
   // event 额外门（2026-11-09 · 方案 C）：分类靠关键词，偏了不该等于「静默丢」，
   // 但也不该让事件噪声批量入 core。两道都得过：足够长 + 有可核实证据。
-  if (stream.type === 'event' && stream.content.length < EVENT_MIN) return null;
+  if (stream.type === 'event' && content.length < EVENT_MIN) return { skipped: true, reason: 'event_too_short' };
 
   // P0-2 晋升门槛：无有效可核实证据 → 拒绝晋升（留在 raw，降权不删除）
   const gateCheck = gate.canPromote(stream, { producer: AGENT });
@@ -98,6 +175,8 @@ function dreamDate(dateStr) {
   let distilled = 0;
   let skipped = 0;
   let gated = 0;
+  let alreadySealed = 0;
+  const skipReasons = {};
   const gatedIds = [];
   const pending = [];
   // W-26 第二阶段：一天的结论记忆先攒在内存，当天结束一次性追加到档案
@@ -107,8 +186,12 @@ function dreamDate(dateStr) {
   for (const s of streams) {
     const r = distill(s, pending);
     if (r) {
-      if (r.skipped) {
+      if (r.sealed) {
+        alreadySealed++;
+      } else if (r.skipped) {
         skipped++;
+        const key = (r.reason || 'unknown').split(':')[0];
+        skipReasons[key] = (skipReasons[key] || 0) + 1;
         if (r.reason && r.reason.startsWith('no_verification_evidence')) {
           gated++;
           gatedIds.push(s.id);
@@ -118,6 +201,7 @@ function dreamDate(dateStr) {
       }
     } else {
       skipped++;
+      skipReasons.unknown = (skipReasons.unknown || 0) + 1;
     }
   }
   } finally {
@@ -141,7 +225,7 @@ function dreamDate(dateStr) {
       console.log(`  ⚠️ P0-2 晋升率 ${(rate * 100).toFixed(0)}%（<80%）：${gated} 条流水无有效可核实证据被拒（留在 raw 不删除）`);
     }
   }
-  return { total: streams.length, distilled, skipped, gated, gatedIds };
+  return { total: streams.length, distilled, skipped, gated, gatedIds, alreadySealed, skipReasons };
 }
 
 // 进度行格式化（2026-10-24）：全量 95 天曾 14 分钟零输出，外层 `| tail` 一压就完全看不见进展。
@@ -159,7 +243,7 @@ function main() {
   console.log(`🌙 做梦：底仓流水 → 蒸馏结论（agent: ${AGENT}）\n`);
 
   // 日期参数 = 第一个符合 YYYY-MM-DD 格式的参数（避免 --agent 的值被误判）+ 过滤 --agent 后续值
-  const dateStr = args.find((a, i) => /^\d{4}-\d{2}-\d{2}$/.test(a) && args[i - 1] !== '--agent') || new Date().toISOString().slice(0, 10);
+  const dateStr = args.find((a, i) => /^\d{4}-\d{2}-\d{2}$/.test(a) && args[i - 1] !== '--agent') || todayLocal();
 
   if (args.includes('--all')) {
     // 全部日期

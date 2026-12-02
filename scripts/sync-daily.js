@@ -27,6 +27,7 @@
  */
 
 const fs = require('fs');
+const { businessDay } = require('../lib/core/business-day');
 const path = require('path');
 const core = require('../lib/core/memory');
 const raw = require('../lib/raw/raw');
@@ -379,7 +380,7 @@ function main() {
     console.log(`\n📊 全量同步完成：${dates.length} 天，共录入 ${total} 条（日记） + ${learnTotal} 条（学习心得） + ${commTotal} 条（社区摘要）`);
   } else {
     // 日期只认 YYYY-MM-DD 格式（避免 --agent 的值被误判为日期）
-    const dateStr = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) || new Date().toISOString().slice(0, 10);
+    const dateStr = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) || businessDay();
     // 三个入口各自幂等，互不阻塞（日记已同步时仍检查学习/社区增量）
     syncDate(dateStr);
     syncLearning(dateStr);

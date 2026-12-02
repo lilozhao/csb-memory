@@ -27,6 +27,7 @@
  */
 
 const fs = require('fs');
+const { businessDay } = require('../lib/core/business-day');
 const path = require('path');
 const raw = require('../lib/raw/raw');
 
@@ -185,7 +186,7 @@ function main() {
     }
   } else {
     const explicit = argv.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
-    dates = [explicit || new Date().toISOString().slice(0, 10)];
+    dates = [explicit || businessDay()];
   }
 
   let total = 0;

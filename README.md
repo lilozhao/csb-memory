@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.13.2**（2026-12-02）— 🧱 **底仓可信度补课**。一批「测试全绿、生产那根线没接」的修复：`markState/link` 读-改-写加锁（4 进程实测丢 1 条更新，审计照写）；`raw.append` 补 fsync；底仓写入即盖 `content_hash`，新增 `verifyRaw()/verify()`（此前把 content 改成 TAMPERED，`verifyEvolution` 仍报 `valid:true`）；新增 `lib/core/business-day.js` 把「一天从几点开始」收成单点定义（raw 按 UTC、audit 按本地 → 每天 00:00–08:00 必错）；巡检真调验链、坏行计数并报错；`experience.js` 数据根改惰性解析（否则副本里测试连 require 都过不去）。测试 **643/643**。
+
 **v1.13.1**（2026-12-02）— 📏 **W2 shadow 观察期可测量**。`node scripts/refine-review.js --shadow-stats`：四项门槛机械核算（观察 ≥14 天 / ≥3 个不同模型真实签名 / unverified <20% / 无假通过），退出码 `0` 可转 enforce、`1` 仍在观察。**分母修正**：unverified 比例的分母是「已评审事件」而非全部事件——没样本时报「未测」，不报 0%（0 条评审也算达标就是假绿）。
 
 **v1.13.0**（2026-12-02）— 🎯 **W6 相关性摘要注入**。`lib/relevance-summary.js` + `scripts/refine-context.js`：冷边界按当前目标从记忆里取 ≤48 词（`3.0×goalOverlap + 最近 4 条 2.0→1.0`），带状态指纹防重复注入（同 goal + 同状态 → exit 3 跳过）。中文按二元组切词（逐字会被「的/了/在」骗），词数按字计，截断必标 `truncated`。`[cron:...]` 提示与裸命令串不进摘要。新增 `test/relevance-summary.test.js` 22 例。

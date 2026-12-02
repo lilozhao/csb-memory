@@ -25,6 +25,7 @@
  */
 
 const fs = require('fs');
+const { businessDay } = require('../lib/core/business-day');
 const path = require('path');
 
 const lib = require('../lib/relevance-summary');
@@ -52,7 +53,7 @@ function readJsonl(p) {
 function defaultStateFile() {
   const dir = process.env.CSB_REFINE_RAW_DIR || path.join(DATA, 'raw');
   if (!fs.existsSync(dir)) return null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDay();
   const todayFile = path.join(dir, `${today}.jsonl`);
   if (fs.existsSync(todayFile)) return todayFile;
   const files = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort();

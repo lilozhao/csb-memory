@@ -1,3 +1,32 @@
+## 1.13.2 (2026-12-02) · 底仓可信度补课：锁、指纹、日切口径
+
+fix: 一批「测试全绿、生产那根线没接」的类型病，全部附可复现证据
+
+- **M-02 丢更新**：`markState/link` 的读-改-写全程无锁（4 进程各标 10 条互不重叠 → 应 40 实 39，审计照写）。
+  整段进 `evolutionFile()` 锁，审计改为锁内上下文追加（不重入），与 `linkMany` 锁序一致。
+- **M-03 落盘耐久**：`raw.append` 裸 `appendFileSync` → `appendLineSync`（O_APPEND+fsync）；
+  私造的 `atomicWrite`（无 fsync）改为复用 `atomic.js`，写路径只留一条。
+- **M-04 承诺未兑现**：文档写「append-only 不可篡改（哈希链）」，实际 `verifyEvolution` 只遍历审计流 ——
+  把某条 content 改成 TAMPERED 仍返回 `{valid:true,count:0}`。新增 `contentHashOf`（写入即盖章，
+  只覆盖内容类字段，不含 state/distilled_to 以免正常流转假红）、`verifyRaw()`、`verify()` 合成入口；
+  无指纹的历史行计 `unhashed` 并**不判绿**（「没有指纹」≠「内容正确」）。
+- **M-05 日切口径分裂**：raw 分片按 UTC、audit 按本地、夜间流水线按 `TZ=Asia/Shanghai` ——
+  每天本地 00:00–08:00 必错。新增 `lib/core/business-day.js` 单点定义（+08:00，可用
+  `CSB_BUSINESS_TZ_OFFSET` 覆盖），raw / audit / dream / sync-daily / sync-session / refine-context 全部改走它。
+- **M-06 巡检瞎眼**：`checkRaw` 把坏行 catch 掉（只体现为条数变少）+ 从不验链。现在坏行计数并报错、
+  巡检内真调 `raw.verifyEvolution()/verifyRaw()`，指纹一栏「无指纹」显示 `未覆盖` 而不是 ✅。
+- **M-07 首启即崩**：全新安装时 `data/raw` 不存在 → `get()/rawFiles()` 抛 ENOENT。目录不存在 = 没有记录。
+- **M-08 环境问题伪装成代码问题**：`experience.js` 在模块加载期解析 workspace 根并抛错，
+  导致任何副本里的测试连 `require` 都过不去。改为惰性解析（`setExpDir()` 的测试完全绕开）。
+- **M-13 类型不安全**：`content` 只按 truthiness 放行 → 数字/对象混入后 `query` 的 `toLowerCase` 崩。
+  写入统一成字符串，读取侧 `String()` 兜底。
+- **MEM-23 判据带时刻**：`A3b` 用进程 `getTimezoneOffset()` 自算「本地日」，容器 `TZ=UTC` 时退化为 UTC 日，
+  00:00–08:00 依然必红。改为业务日，并加 A3c（与当前时刻相差 <5s）作跨日不抖的判据。
+- 新增 `scripts/backfill-content-hash.js`：给 5560 行历史底仓补指纹，**默认 dry-run**，
+  `--write` 前自动备份、写完立即复核、已有指纹不覆盖（防止把篡改洗白）。
+
+- 测试 +18 例（`test/test-business-day.js` 9 例 + `test-access-writeback` A3c 等），全仓 **643/643**
+
 ## 1.13.1 (2026-12-02) · W2 shadow 观察期可测量
 
 feat(W2): `refine-review.js --shadow-stats` —— 把「等两周」变成可核算的四项门槛
