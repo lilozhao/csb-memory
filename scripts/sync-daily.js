@@ -243,14 +243,20 @@ function syncCommunityDigest(dateStr) {
   // 提取「社区互动摘要」段落（🌸 前缀可选，兼容若兰与其他 Agent；可能有多段，取最后一段最新）
   // 用逐行扫描方案（正则 [\s\S] 在长文本上回溯不稳定，逐行最可靠）
   const srcLines = text.split('\n');
+  // [2026-12-02 修] 标题识别改为「空格/emoji 宽松匹配」。
+  //   事故：community-digest.js 在 identity 取不到 emoji 时生成 `##  社区互动摘要`
+  //   （两个空格、无 emoji），旧的 startsWith('## 社区互动摘要') 精确匹配失败 →
+  //   整段静默丢弃、返回 0、rc=0 ⇒ 2026-11-29 起连续多日「社区摘要 0 新增」而日报全绿。
+  //   判据：日记文件里有「社区互动摘要」标题，而档案里没有对应 [社区] 条目 = 真断供。
+  const DIGEST_HEADING = /^##\s*(?:\p{Extended_Pictographic}\s*)?社区互动摘要/u;
   const blocks = [];
   let current = null;
   for (const line of srcLines) {
-    if (line.startsWith('## 🌸 社区互动摘要') || line.startsWith('## 社区互动摘要')) {
+    if (DIGEST_HEADING.test(line)) {
       if (current) blocks.push(current.join('\n'));
       current = [line];
     } else if (current) {
-      if (line.startsWith('## ')) {
+      if (/^##\s/.test(line)) {
         blocks.push(current.join('\n'));
         current = null;
       } else {
@@ -260,7 +266,14 @@ function syncCommunityDigest(dateStr) {
   }
   if (current) blocks.push(current.join('\n'));
   const matches = blocks;  // 字符串数组（逐行扫描产物）
-  if (matches.length === 0) return 0;
+  if (matches.length === 0) {
+    // 有标题却解析不出段落 = 标题格式漂移，必须显式告警（不再静默 0 新增）
+    if (text.includes('社区互动摘要')) {
+      console.log(`  🚨 社区摘要解析告警：${dateStr}.md 含「社区互动摘要」标题但未匹配到段落，本次 0 新增`);
+      console.log(`     路径：${filePath}`);
+    }
+    return 0;
+  }
   const digest = matches[matches.length - 1].trim();  // blocks 是字符串数组，直接取元素
   if (digest.length < 20) return 0;
 

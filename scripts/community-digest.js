@@ -180,8 +180,10 @@ function generateDigest(interactions) {
   // [2026-11-29 修] 原为 `AGENT_NAME === '若兰' ? '🌸 ' : ''` —— 写死了具体 agent 名，
   //   换实例就失效（这正是 test-no-hardcoded-identity.js 要抓的那类硬编码）。
   //   改为：从实例身份取 emoji；取不到就中性标题，不猜。
-  const emoji = `${resolveEmoji(AGENT_NAME)} `;
-  lines.push(`## ${emoji}社区互动摘要 · ${dateStr} ${timeStr}`);
+  // [2026-12-02 修] 取不到 emoji 时旧写法拼出 `##  社区互动摘要`（两个空格、无 emoji），
+  //   导致下游 sync-daily 的精确匹配失败 → 多日社区摘要静默不入库。此处不再拼空串。
+  const emoji = resolveEmoji(AGENT_NAME);
+  lines.push(emoji ? `## ${emoji} 社区互动摘要 · ${dateStr} ${timeStr}` : `## 社区互动摘要 · ${dateStr} ${timeStr}`);
   lines.push('');
 
   // 我的回帖
