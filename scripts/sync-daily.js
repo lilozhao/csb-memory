@@ -27,7 +27,7 @@
  */
 
 const fs = require('fs');
-const { businessDay } = require('../lib/core/business-day');
+const { businessDay, cstNow } = require('../lib/core/business-day');
 const path = require('path');
 const core = require('../lib/core/memory');
 const raw = require('../lib/raw/raw');
@@ -175,7 +175,7 @@ function appendToRaw(dateStr, ev, type) {
         type: 'source_trace',
         detail: `daily-sync 入库（源：${ev.section || 'daily-memory'} · ${dateStr}）`,
         verified_by: 'csb-memory-sync',
-        verified_at: new Date().toISOString(),
+        verified_at: cstNow(),
       },
     });
     return true;

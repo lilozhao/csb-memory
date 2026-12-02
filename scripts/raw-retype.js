@@ -18,6 +18,7 @@
  */
 
 const fs = require('fs');
+const { cstNow } = require('../lib/core/business-day');
 const path = require('path');
 const raw = require('../lib/raw/raw');
 
@@ -88,7 +89,7 @@ function main() {
       byDay[day] = (byDay[day] || 0) + 1;
       plan.push({ file, id: s.id, from: s.type, to: t });
       if (DRY) return line;
-      s.meta = { ...(s.meta || {}), retyped: { from: s.type, to: t, at: new Date().toISOString() } };
+      s.meta = { ...(s.meta || {}), retyped: { from: s.type, to: t, at: cstNow() } };
       s.type = t;
       dirty = true;
       return JSON.stringify(s);
@@ -97,7 +98,7 @@ function main() {
   }
 
   if (APPLY) {
-    const at = new Date().toISOString();
+    const at = cstNow();
     for (const p of plan) logTypeChange(p, at);
   }
 

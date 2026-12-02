@@ -70,7 +70,7 @@ const EXIT_ERROR = 2;
 function sha256(s) {
   return crypto.createHash('sha256').update(String(s)).digest('hex');
 }
-function nowIso() { return new Date().toISOString(); }
+function nowIso() { return require('../lib/core/business-day').cstNow(); }   // CST-01
 function refId() {
   const t = nowIso().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   return `refine_${t}_${crypto.randomBytes(2).toString('hex')}`;

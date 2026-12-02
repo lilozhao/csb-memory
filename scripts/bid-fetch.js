@@ -9,6 +9,7 @@
  */
 'use strict';
 const path = require('path');
+const { businessDay, cstNow } = require('../lib/core/business-day');
 const f = require('../lib/core/bid-fetch');
 const { resolveAgentName } = require('../lib/core/agent-identity');
 
@@ -25,7 +26,7 @@ if (!peer) {
 (async () => {
   const r = await f.fetchFrom(peer, {
     since: arg('--since', '1970-01-01'),
-    until: arg('--until', new Date().toISOString().slice(0, 10)),
+    until: arg('--until', businessDay()),   // CST-01
     dry: argv.includes('--dry'),
     self: resolveAgentName(),
   });

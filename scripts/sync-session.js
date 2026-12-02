@@ -27,7 +27,7 @@
  */
 
 const fs = require('fs');
-const { businessDay } = require('../lib/core/business-day');
+const { businessDay, businessDayOf, cstNow } = require('../lib/core/business-day');
 const path = require('path');
 const raw = require('../lib/raw/raw');
 
@@ -108,7 +108,7 @@ function fileDate(file) {
   const m = head.match(/"timestamp":"(\d{4}-\d{2}-\d{2})T/);
   if (m) return m[1];
   try {
-    return new Date(fs.statSync(file).mtime).toISOString().slice(0, 10);
+    return businessDayOf(fs.statSync(file).mtime);   // CST-01：文件 mtime → 业务日
   } catch { return null; }
 }
 
@@ -152,7 +152,7 @@ function collectDate(dateStr) {
             type: 'source_trace',
             detail: `session-sync 入库（源会话 ${sessionId} · ${dateStr} · role=${ev.role}）`,
             verified_by: 'csb-memory-session-sync',
-            verified_at: new Date().toISOString(),
+            verified_at: cstNow(),
           },
         });
         added++;
@@ -181,7 +181,7 @@ function main() {
     dates = [...set].sort();
   } else if (DAYS > 0) {
     for (let i = 0; i < DAYS; i++) {
-      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      const d = businessDayOf(Date.now() - i * 86400000);   // CST-01：往回推 N 天仍按业务日
       dates.push(d);
     }
   } else {

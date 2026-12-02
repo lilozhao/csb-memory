@@ -25,7 +25,7 @@
  */
 
 const fs = require('fs');
-const { businessDay } = require('../lib/core/business-day');
+const { businessDay, cstNow } = require('../lib/core/business-day');
 const path = require('path');
 
 const lib = require('../lib/relevance-summary');
@@ -106,7 +106,7 @@ function main() {
       fp: summary.fp,
       goal,
       stateFile: statePath,
-      injectedAt: new Date().toISOString(),
+      injectedAt: cstNow(),
       words: summary.words,
       pickedIds: summary.picked.map((p) => p.id),
     });

@@ -14,6 +14,7 @@
  *     ③ 断档只按纯日期差算，且同一 lastDate 不重复记 gap。
  */
 const fs = require('fs');
+const { businessDay, cstNow } = require('../lib/core/business-day');
 const path = require('path');
 // 数据根（2026-11-12 统一）：显式 EXCELLENCE_DATA_ROOT 优先；否则从脚本位置向上探测
 // 「同时含 memory/ 与 data/」的 workspace 根。
@@ -91,8 +92,9 @@ const FILE = AGENT_SLUG
   ? path.join(DATA_ROOT, 'memory', 'excellence', AGENT_SLUG, 'streak.json')
   : path.join(DATA_ROOT, 'memory', 'excellence', 'streak.json');
 
-const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-  .toISOString().slice(0, 10);
+// CST-01：原先用进程 getTimezoneOffset() 自算"本地日"，
+//   容器 TZ=UTC 时退化为 UTC 日（每天 00:00–08:00 打错卡）。
+const localToday = () => businessDay();
 
 /**
  * 起点日（首次运行时要写进 streak.json 的那个 startDate）。
@@ -130,6 +132,8 @@ const isDate = (v) => {
   const s = String(v || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
+  // 用 UTC 做纯日历回环校验（只验日期串合法，不涉时区口径）
+  // cst-ok: 纯日历回环，不产生业务日
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;  // 2026-13-45 这类要拒
 };
 /** 取 `--mark` 的目标日期；无参 → null（由调用方回落到本机今天） */

@@ -21,7 +21,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { businessDay, businessDayOf, businessDayStartIso, businessDayEndIso } = require('../lib/core/business-day');
+const { businessDay, businessDayOf, businessDayStartIso, businessDayEndIso, cstIso, cstNow, cstStamp } = require('../lib/core/business-day');
+const { spawnSync } = require('child_process');
 
 let passed = 0;
 let failed = 0;
@@ -130,6 +131,52 @@ test('B5 判据自检：把偏移改成 0（退化为 UTC）→ B1b 必须红', 
     if (saved === undefined) delete process.env.CSB_BUSINESS_TZ_OFFSET;
     else process.env.CSB_BUSINESS_TZ_OFFSET = saved;
   }
+});
+
+// ── B6 CST 时间戳（CST-01）────────────────────────────────
+test('B6 cstIso 输出 +08:00 且与真实时刻一致（不是「钟面搬过去」）', () => {
+  const iso = cstIso('2026-12-02T09:00:00.000Z');
+  assert.strictEqual(iso, '2026-12-02T17:00:00.000+08:00');
+  // 关键：作为「时刻」必须相等，不能只是字符串好看
+  assert.strictEqual(Date.parse(iso), Date.parse('2026-12-02T09:00:00.000Z'));
+});
+
+test('B6b cstNow 不带 Z（尾缀必须是 +08:00）', () => {
+  const s = cstNow();
+  assert.match(s, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+08:00$/);
+  assert.ok(!s.endsWith('Z'));
+  // 与真实时刻相差 < 5s
+  assert.ok(Math.abs(Date.parse(s) - Date.now()) < 5000, s);
+});
+
+test('B6c cstStamp 文件名格式 YYYYMMDD-HHmmss', () => {
+  assert.strictEqual(cstStamp('2026-12-02T09:00:00.000Z'), '20261202-170000');
+});
+
+test('B7 三个进程时区跑同一时刻，输出必须逐字相同（不读进程 TZ）', () => {
+  const script = "process.stdout.write(require('./lib/core/business-day').cstIso('2026-12-02T09:00:00.000Z'))";
+  const outs = ['UTC', 'America/New_York', 'Asia/Shanghai'].map((tz) => {
+    const r = spawnSync('node', ['-e', script], {
+      cwd: path.join(__dirname, '..'),
+      encoding: 'utf8',
+      env: { ...process.env, TZ: tz },
+    });
+    assert.strictEqual(r.status, 0, `${tz}: ${r.stderr}`);
+    return r.stdout;
+  });
+  assert.deepStrictEqual(new Set(outs).size, 1, `三处不一致：${JSON.stringify(outs)}`);
+  assert.strictEqual(outs[0], '2026-12-02T17:00:00.000+08:00');
+});
+
+test('B8 判据自检：拿旧的 getTimezoneOffset 写法跑同样三时区 → 必须不一致', () => {
+  // 这正是被替换掉的那行代码。它在 TZ=Asia/Shanghai 下"看起来对"，
+  // 在 TZ=UTC 下输出 09:00+08:00（比真实时刻早 8 小时）。
+  const legacy = "const n=new Date('2026-12-02T09:00:00.000Z');const o=n.getTimezoneOffset()*60000;process.stdout.write(new Date(n-o).toISOString().replace('Z','+08:00'))";
+  const outs = ['UTC', 'Asia/Shanghai'].map((tz) => {
+    const r = spawnSync('node', ['-e', legacy], { encoding: 'utf8', env: { ...process.env, TZ: tz } });
+    return r.stdout;
+  });
+  assert.notStrictEqual(outs[0], outs[1], '旧写法竟然一致 —— 说明本自检没测到东西');
 });
 
 console.log(`\n通过: ${passed}  失败: ${failed}\n`);

@@ -101,7 +101,7 @@ if (willFill === 0) {
 }
 
 // 备份
-const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const stamp = require('../lib/core/business-day').cstStamp();   // CST-01：备份目录名用 CST
 const backupDir = path.join(dir, '..', 'backup', `raw-backfill-${stamp}`);
 fs.mkdirSync(backupDir, { recursive: true });
 for (const item of plan) {

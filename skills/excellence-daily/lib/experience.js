@@ -170,7 +170,7 @@ function monthFile(dateStr) {
   return path.join(expDir(), `${(dateStr || now()).slice(0, 7)}.jsonl`);
 }
 
-function now() { return new Date().toISOString(); }
+function now() { return require('./core/business-day').cstNow(); }   // CST-01
 
 function generateId() {
   return 'exp_' + Date.now().toString(36) + '_' + crypto.randomBytes(4).toString('hex');

@@ -42,7 +42,10 @@ const tests = [
   { name: 'refine-review (2026-12-02 W2 异构评审闸门)', file: 'refine-review.test.js' },
   { name: 'skill-promote (2026-12-02 W4 经验→技能资产化)', file: 'skill-promote.test.js' },
   { name: 'refine-check (2026-12-02 W3 触发器状态机)', file: 'refine-check.test.js' },
-  { name: 'relevance-summary (2026-12-02 W6 相关性摘要注入)', file: 'relevance-summary.test.js' }
+  { name: 'relevance-summary (2026-12-02 W6 相关性摘要注入)', file: 'relevance-summary.test.js' },
+  // [2026-12-02 CST-01] 一澜定：CSB 落盘时间一律 CST，禁止 UTC / 进程时区依赖
+  { name: 'business-day (2026-12-02 业务日单点 + CST 时间戳)', file: 'test-business-day.js' },
+  { name: 'cst-timezone (2026-12-02 CST 口径闸门 · 防回归)', file: 'test-cst-timezone.js' }
 ];
 
 async function runAllTests() {

@@ -1,3 +1,33 @@
+## 1.13.3 (2026-12-02) · CST 时区口径收口（一澜定：CSB 不用 UTC）
+
+fix: 全仓 30 余处 UTC / 进程时区依赖写法清零，并加机械闸门防回归
+
+**问题不是"某处写错"，而是三种都看着对的写法同时存在：**
+
+| 写法 | 实际后果 |
+|---|---|
+| `new Date().toISOString()` | 落盘 UTC（尾缀 `Z`），比本地差 8 小时 |
+| `new Date(now - now.getTimezoneOffset()*60000).toISOString().replace('Z','+08:00')` | **正确性取决于进程 TZ**：`TZ=Asia/Shanghai` 时对，`TZ=UTC` 时输出比真实时刻早 8 小时的字符串、标签却写 `+08:00`。同一行两个答案，共 **8 份拷贝**（memory / lifecycle / value-scorer / vector-store / weight-decay / feedback-reflection / activation-manager / migrate-lifecycle） |
+| `d.toISOString().slice(0,10)` | UTC 日切，北京时间 00:00–08:00 归到前一天 |
+
+**修法：**
+
+- `lib/core/business-day.js` 增加 `cstIso() / cstNow() / cstStamp() / cstOffsetLabel()`，偏移写死 `+08:00`，**不读进程 TZ**（`CSB_BUSINESS_TZ_OFFSET` 仅供其它时区部署覆盖）
+- 8 份 `formatTimestamp()` 拷贝统一收敛到 `cstNow()`
+- 时间戳落盘全部改 CST：审计日志 / 底仓 `ts` / EXPERIENCE / refine 事件 / refine-check / refine-context `injectedAt` / raw-retype / recall-probe / sync-daily+session `verified_at` / bid-consent / bid-fetch `generatedAt`
+- 日切全部走业务日：`bid-fetch.dayOf` / `bid-fetch --until` 默认值 / `bid-state` anchor / `sync-session` 文件 mtime / `excellence-streak.localToday` / `sync-session` 回溯 N 天
+- 纯日历运算（`addDays` / 日期串合法性回环）保留 UTC 但加 `cst-ok` 标注并写明理由
+
+**新增闸门 `scripts/check-cst-timezone.js`：**
+
+- 扫 `lib/` `scripts/` `bin/` 全部 `.js`，命中三类禁止模式即 exit 1 并报 `文件:行号`
+- `cst-ok` 注释可豁免（紧邻上方 3 行内），但必须写理由
+- 已接入 `npm test`（`test-cst-timezone.js` 6 例，含**变异自检**：把规则表清空后闸门必须放过违规样例，证明命中真来自那几条正则）
+
+**测试：** `test-business-day.js` 增至 14 例，新增 B6/B6b/B6c（CST 时间戳与真实时刻相等、不带 Z、文件名格式）、B7（`TZ=UTC/New_York/Shanghai` 三进程输出逐字相同）、B8（判据自检：旧写法在同三时区下必须不一致）。全仓 **663/663**。
+
+**存量数据现状（不动，只报数）：** 48,290 条带时间戳记录中 UTC(Z) 48,036 条、`+08:00` 254 条；底仓 5,560 行中有 **552 行（9.9%）** 的 `ts` 落在的 CST 业务日与所在分片文件名不一致（UTC 切日的直接后果，最早 2026-10-11 有 59 行）。审计链是哈希链，改时间戳等于断链，**不迁移**；底仓可在补指纹时一并勘正，需显式授权。
+
 ## 1.13.2 (2026-12-02) · 底仓可信度补课：锁、指纹、日切口径
 
 fix: 一批「测试全绿、生产那根线没接」的类型病，全部附可复现证据

@@ -63,7 +63,7 @@ const now = Date.now();
 const dayMs = (t) => t / DAY;
 
 function daysSince(ms) { return (now - ms) / DAY; }
-function iso(ms) { return new Date(ms).toISOString(); }
+function iso(ms) { return require('../lib/core/business-day').cstIso(ms); }   // CST-01
 
 function readText(p) {
   try { return fs.readFileSync(p, 'utf8'); } catch { return null; }
