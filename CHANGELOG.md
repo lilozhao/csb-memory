@@ -1,3 +1,14 @@
+## 1.11.0 (2026-12-02) · W4 经验 → 技能资产化
+
+feat(W4): C6 流水线 `EXPERIENCE → candidate → 测试绿 → 变异红 → refine 事件 → 技能`
+
+- `lib/skill-card.js`：skill-card 契约校验 + **可执行验证**；核心是「测试必须能红」——把实现替换成 mutant 再跑同一测试，仍全绿即拒（`E_TEST_ALWAYS_GREEN`）
+- `scripts/skill-promote.js`：`--dir <候选目录> [--dry-run|--apply]` / `--list`；门槛全过才生成 W1 事件
+- `refine.js` 新增 `kind: skill` 落点（W1 v1 的 `E_UNSUPPORTED_KIND` 缺口补上）：路径穿越校验、64KB/文件上限、**手写技能保护**（目标目录无 `.csb-refine.json` 标记则 `E_TARGET_EXISTS`，绝不覆盖）
+- 回滚：技能目录整体移入 `data/refinement_undo/trash/`，history 记 `rollbackOf`
+- `SKILLS_ROOT` 参数化（D5）：默认 `~/.openclaw/skills`，env `CSB_SKILLS_ROOT` 可换（OpenClaw / Claude / 其它宿主通用）
+- 测试：`test/skill-promote.test.js` 13 例（5 契约 + 3 门槛 + 5 落盘/回滚）全绿；真实 E2E 走通 `csb-reply-precheck` 一次晋升 + 回滚
+
 ## 1.10.0 (2026-12-02) · W2 异构评审闸门（shadow）
 
 feat(W2): 提案进 `--apply` 前加一道「不是自己评自己」的闸（`lib/refine-review.js` + `scripts/refine-review.js`）

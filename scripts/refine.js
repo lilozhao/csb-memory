@@ -29,12 +29,14 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
 const { atomicWriteFileSync, withFileLock, appendLineSync } = require('../lib/core/atomic');
 const raw = require('../lib/raw/raw');
 const exp = require('../lib/experience');
+const reviewLib = require('../lib/refine-review');
 
 const REPO = path.join(__dirname, '..');
 const DATA = path.join(REPO, 'data');
@@ -44,10 +46,13 @@ const UNDO_DIR = process.env.CSB_REFINE_UNDO || path.join(DATA, 'refinement_undo
 const MEMORY_DIR = process.env.CSB_MEMORY_DIR || path.join(DATA, 'a2a-memories');
 const EXPERIENCE_DIR = process.env.CSB_REFINE_EXPERIENCE_DIR || path.join(DATA, 'experience');
 const RAW_DIR = process.env.CSB_REFINE_RAW_DIR || path.join(DATA, 'raw');
+// SKILLS_ROOT 参数化（D5）：默认 OpenClaw 技能目录；换宿主改成 env 即可
+const SKILLS_ROOT = process.env.CSB_SKILLS_ROOT || path.join(os.homedir(), '.openclaw', 'skills');
+const MAX_SKILL_FILE_BYTES = 64 * 1024;
 
 raw.setRawDir(RAW_DIR);
 
-const SUPPORTED_KINDS = ['memory', 'experience'];
+const SUPPORTED_KINDS = ['memory', 'experience', 'skill'];
 const ACTIONS = ['create', 'update', 'deprecate'];
 const SCOPES = ['local', 'project', 'community'];
 const TRIGGERS = ['turn_end', 'checkpoint', 'manual'];
@@ -223,7 +228,7 @@ function validateEvent(ev, { forApply = false } = {}) {
   if (edits.length === 0) errors.push(fail('E_NO_EDITS', 'edits 不能为空'));
   if (edits.length > MAX_EDITS) errors.push(fail('E_TOO_MANY_EDITS', `单次 edits 不得超过 ${MAX_EDITS} 条`));
 
-  const plan = { memoryWrites: [], experienceWrites: [] };
+  const plan = { memoryWrites: [], experienceWrites: [], skillWrites: [] };
   const seen = new Set();
 
   for (let i = 0; i < edits.length; i++) {
@@ -343,6 +348,75 @@ function validateEvent(ev, { forApply = false } = {}) {
         }
         plan.experienceWrites.push({ edit, file: found.file, found, before: found.text });
       }
+    }
+
+    if (edit.kind === 'skill') {
+      if (edit.action !== 'create') {
+        errors.push(fail('E_UNSUPPORTED_ACTION', `${at} skill 仅支持 create（改技能属新事件）`));
+        continue;
+      }
+      if (!edit.id || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(edit.id)) {
+        errors.push(fail('E_BAD_SKILL_NAME', `${at}.id 必须是 1-64 位小写字母/数字/._-`));
+        continue;
+      }
+      if (!Array.isArray(edit.provenance) || edit.provenance.length === 0) {
+        errors.push(fail('E_NO_PROVENANCE', `${at}.provenance 必填（须含 exp:<id> 指向经验来源）`));
+        continue;
+      }
+      if (!edit.provenance.some((x) => typeof x === 'string' && /^exp:[\w.-]+$/.test(x))) {
+        errors.push(fail('E_NO_EXPERIENCE_SOURCE', `${at}.provenance 必须含至少一个 exp:<id>（C6 只从经验晋升）`));
+        continue;
+      }
+      if (!edit.verification || !edit.verification.command || !edit.verification.evidence) {
+        errors.push(fail('E_NO_VERIFICATION', `${at}.verification 必填（command + evidence），无验证不晋升`));
+        continue;
+      }
+      if (!edit.verification.mutation || !edit.verification.mutation.command) {
+        errors.push(fail('E_NO_MUTATION', `${at}.verification.mutation 必填（须证明测试能红）`));
+        continue;
+      }
+      if (!edit.side_effects) {
+        errors.push(fail('E_NO_SIDE_EFFECTS', `${at}.side_effects 必填（none 也要写）`));
+        continue;
+      }
+      const files = Array.isArray(edit.files) ? edit.files : [];
+      if (files.length === 0) {
+        errors.push(fail('E_NO_FILES', `${at}.files 不能为空`));
+        continue;
+      }
+      if (!files.some((f) => f && f.path === 'SKILL.md')) {
+        errors.push(fail('E_NO_SKILL_MD', `${at}.files 必须包含 SKILL.md`));
+        continue;
+      }
+      let fileErr = false;
+      for (const f of files) {
+        if (!f || typeof f.path !== 'string' || !f.path.trim()) {
+          errors.push(fail('E_BAD_FILE', `${at}.files 每项需 path + content`)); fileErr = true; break;
+        }
+        const norm = path.normalize(f.path);
+        if (path.isAbsolute(f.path) || norm.startsWith('..') || norm.includes('..' + path.sep)) {
+          errors.push(fail('E_UNSAFE_PATH', `${at} 非法路径（禁止绝对路径与 ..）：${f.path}`)); fileErr = true; break;
+        }
+        if (typeof f.content !== 'string') {
+          errors.push(fail('E_BAD_FILE', `${at} ${f.path} 的 content 必须是字符串`)); fileErr = true; break;
+        }
+        if (Buffer.byteLength(f.content, 'utf8') > MAX_SKILL_FILE_BYTES) {
+          errors.push(fail('E_TOO_LONG', `${at} ${f.path} 超过 ${MAX_SKILL_FILE_BYTES} 字节`)); fileErr = true; break;
+        }
+      }
+      if (fileErr) continue;
+
+      const dir = path.join(SKILLS_ROOT, edit.id);
+      if (fs.existsSync(dir)) {
+        const marker = path.join(dir, '.csb-refine.json');
+        if (!fs.existsSync(marker)) {
+          errors.push(fail('E_TARGET_EXISTS', `${at} 目标目录已存在且非 refine 产物（手写技能保护）：${dir}`));
+        } else {
+          errors.push(fail('E_ID_EXISTS', `${at} 技能已晋升过：${edit.id}`));
+        }
+        continue;
+      }
+      plan.skillWrites.push({ edit, dir });
     }
   }
 
@@ -482,6 +556,37 @@ function applyExperienceWrite({ edit, file, found, before }) {
   });
 }
 
+
+function applySkillWrite({ edit, dir }) {
+  fs.mkdirSync(dir, { recursive: true });
+  const written = [];
+  for (const f of edit.files) {
+    const target = path.join(dir, f.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    atomicWriteFileSync(target, f.content);
+    written.push(f.path);
+  }
+  const meta = {
+    id: edit.id,
+    origin: 'refine',
+    promotedAt: nowIso(),
+    provenance: edit.provenance,
+    verification: edit.verification,
+    expiry: edit.expiry || 'never',
+    side_effects: edit.side_effects,
+  };
+  atomicWriteFileSync(path.join(dir, '.csb-refine.json'), JSON.stringify(meta, null, 2) + '\n');
+  return { after: JSON.stringify(meta), files: written };
+}
+
+function trashSkillDir(dir, id) {
+  const trash = path.join(UNDO_DIR, 'trash');
+  fs.mkdirSync(trash, { recursive: true });
+  const target = path.join(trash, `${id}-${Date.now()}`);
+  fs.renameSync(dir, target);
+  return target;
+}
+
 function appendHistory(event) {
   withFileLock(HISTORY, () => appendLineSync(HISTORY, JSON.stringify(event)));
 }
@@ -528,16 +633,53 @@ function recordEvolution(event) {
   });
 }
 
+
+// ── W2 评审闸门（shadow 默认，只记不拦） ────────────────
+
+/**
+ * 读取并判定评审结论。
+ * 模式（env CSB_REFINE_REVIEW_MODE）：
+ *   off      不读评审，历史里记 status=off
+ *   shadow   读但不拦（默认）——D3：先攒两周数据
+ *   enforce  decision !== 'pass' 则拒绝
+ */
+function loadReviewFor(ev, args) {
+  const mode = String(process.env.CSB_REFINE_REVIEW_MODE || 'shadow').toLowerCase();
+  const base = { mode, shadow: mode !== 'enforce' };
+  if (mode === 'off') return { ...base, status: 'off', decision: 'off', errors: [] };
+
+  let file = getOpt(args, '--review');
+  if ((!file || file === '-') && process.env.CSB_REFINE_REVIEW) file = process.env.CSB_REFINE_REVIEW;
+  if (!file || file === '-') return { ...base, status: 'missing', decision: 'missing', errors: [] };
+
+  let verdict;
+  try {
+    verdict = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    return { ...base, status: 'invalid', decision: 'invalid', errors: [fail('E_REVIEW_UNREADABLE', e.message)] };
+  }
+
+  const r = reviewLib.validateVerdict(verdict, ev);
+  const v = verdict && verdict.verifier ? {
+    model: verdict.verifier.model,
+    providerModelId: verdict.verifier.providerModelId,
+    host: verdict.verifier.host,
+  } : null;
+  return { ...base, status: r.decision, decision: r.decision, errors: r.errors, verifier: v };
+}
+
 // ── 命令实现 ────────────────────────────────────────────
 
-function cmdDryRun(ev) {
+function cmdDryRun(ev, args) {
   const { errors, plan } = validateEvent(ev);
+  const review = loadReviewFor(ev, args);
   const verdict = {
     ok: errors.length === 0,
     event: ev.id || null,
     scope: ev.scope,
     edits: Array.isArray(ev.edits) ? ev.edits.length : 0,
     errors,
+    review: { mode: review.mode, status: review.status, shadow: review.shadow, errors: review.errors },
     resolved: plan ? {
       memory: plan.memoryWrites.map((w) => ({ action: w.edit.action, id: w.edit.id, agent: w.edit.agent })),
       experience: plan.experienceWrites.map((w) => ({ action: w.edit.action, id: w.edit.id })),
@@ -547,7 +689,16 @@ function cmdDryRun(ev) {
   return errors.length === 0 ? EXIT_OK : EXIT_REJECT;
 }
 
-function cmdApply(ev) {
+function cmdApply(ev, args) {
+  const review = loadReviewFor(ev, args);
+  if (review.mode === 'enforce' && review.decision !== 'pass') {
+    console.error(JSON.stringify({
+      ok: false,
+      errors: [fail('E_REVIEW_BLOCKED', `评审未通过（decision=${review.decision}），enforce 模式拒绝落盘`)],
+      review,
+    }, null, 2));
+    return EXIT_REJECT;
+  }
   const chainBefore = raw.verifyEvolution();
   if (!chainBefore.valid) {
     console.error(JSON.stringify({ ok: false, errors: [fail('E_CHAIN_BROKEN', `哈希链在写入前已断: ${chainBefore.reason} @${chainBefore.brokenAt}`)] }, null, 2));
@@ -574,6 +725,11 @@ function cmdApply(ev) {
       const r = applyExperienceWrite(w);
       applied.push({ kind: 'experience', id: w.edit.id, file: w.file || null, before: w.before, after: r.after });
       snapshots.push({ kind: 'experience', id: w.edit.id, file: w.file || null, lineBefore: w.before, created: w.edit.action === 'create' });
+    }
+    for (const w of plan.skillWrites) {
+      const r = applySkillWrite(w);
+      applied.push({ kind: 'skill', id: w.edit.id, file: w.dir, before: null, after: r.after });
+      snapshots.push({ kind: 'skill', id: w.edit.id, dir: w.dir, files: r.files, created: true });
     }
   } catch (e) {
     restoreSnapshots(snapshots);
@@ -603,6 +759,7 @@ function cmdApply(ev) {
     rollbackOf: ev.rollbackOf || null,
     needs_manual: false,
     undo: path.relative(REPO, undoFile),
+    review: { mode: review.mode, status: review.status, decision: review.decision, shadow: review.shadow, verifier: review.verifier || null, errors: review.errors },
     anchor: ev.anchor || { kind: 'none' },
     prevAnchor: ev.prevAnchor || null,
     l3: ev.l3 || undefined,
@@ -623,7 +780,7 @@ function cmdApply(ev) {
   }
 
   pruneUndo();
-  console.log(JSON.stringify({ ok: true, id, applied: record.edits.length, undo: record.undo }, null, 2));
+  console.log(JSON.stringify({ ok: true, id, applied: record.edits.length, undo: record.undo, review: record.review }, null, 2));
   return EXIT_OK;
 }
 
@@ -656,6 +813,8 @@ function restoreSnapshots(snapshots) {
           chunks[idx] = { ...chunks[idx], text: s.blockTextBefore };
         }
         withFileLock(file, () => atomicWriteFileSync(file, chunks.map((c) => c.text).join('\n\n')));
+      } else if (s.kind === 'skill') {
+        if (s.created && fs.existsSync(s.dir)) trashSkillDir(s.dir, s.id);
       } else if (s.kind === 'experience') {
         const file = s.file || (s.created ? path.join(EXPERIENCE_DIR, `${nowIso().slice(0, 7)}.jsonl`) : null);
         if (!file || !fs.existsSync(file)) continue;
@@ -731,6 +890,12 @@ function cmdRollback(id) {
         }
         atomicWriteFileSync(file, chunks.map((c) => c.text).join('\n\n'));
       });
+    } else if (s.kind === 'skill') {
+      if (!fs.existsSync(s.dir)) {
+        // 已被人工移除，等同于已回滚
+        continue;
+      }
+      trashSkillDir(s.dir, s.id);
     } else if (s.kind === 'experience') {
       const file = s.file;
       if (!file || !fs.existsSync(file)) throw new Error(`E_NEEDS_MANUAL: 文件不存在 ${file}`);
@@ -806,8 +971,8 @@ function cmdList(args) {
 function main(argv) {
   const args = argv.slice(2);
   try {
-    if (args.includes('--dry-run')) return cmdDryRun(readJsonInput(getOpt(args, '--input')));
-    if (args.includes('--apply')) return cmdApply(readJsonInput(getOpt(args, '--input')));
+    if (args.includes('--dry-run')) return cmdDryRun(readJsonInput(getOpt(args, '--input')), args);
+    if (args.includes('--apply')) return cmdApply(readJsonInput(getOpt(args, '--input')), args);
     if (args.includes('--rollback')) {
       const i = args.indexOf('--rollback');
       return cmdRollback(args[i + 1]);

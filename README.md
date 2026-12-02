@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.11.0**（2026-12-02）— 🧬 **W4 经验 → 技能资产化（C6）**。`lib/skill-card.js` + `scripts/skill-promote.js`：skill-card 契约 + **可执行验证**——测试必须绿，且把实现换成 mutant 后必须红（否则判 `E_TEST_ALWAYS_GREEN`，证明测试真在测实现）。门槛全过才生成 W1 refine 事件，落盘后可用 `--rollback` 整体移除。`refine.js` 补上 `kind: skill`（此前 fail-closed 拒绝），并加手写技能保护：目标目录无 `.csb-refine.json` 标记则拒绝覆盖。`SKILLS_ROOT` 参数化，默认 `~/.openclaw/skills`。新增 `test/skill-promote.test.js` 13 例。
+
 **v1.10.0**（2026-12-02）— 🛡️ **W2 异构评审闸门（shadow）**。提案进 `--apply` 前多一道「不是自己评自己」的判定：`lib/refine-review.js` + `scripts/refine-review.js`。四值出口 pass / reject / unverified / invalid（`unverified` 不得累计成通过）；R1 要求 `readingOrder` 显式声明先证据后自评；R4 要求给 true 前回答「如果不该沉淀，最可能是什么形态」；证据锚必须全覆盖；异构判据落到**不同模型权重** + `providerModelId` + `host` + Ed25519 签名；结论绑定 `proposalDigest`，防复用旧评审。默认 **shadow（只记不拦）**，`CSB_REFINE_REVIEW_MODE=off|shadow|enforce`。新增 `test/refine-review.test.js` 17 例。
 
 **v1.9.0**（2026-12-02）— 🔁 **W1：CSB-REFINE 回路（提案 → 确定性落盘 → 回滚）**。`scripts/refine.js`：模型只提改稿（结构化 JSON），落盘由确定性代码执行。7 条 fail-closed 校验（受保护段 / 证据锚 / create 重名 / update 不存在 / 版本必须 +1 / community L3 非自签 / 落盘前重读防并发改动），落盘后 `verifyEvolution` 复验哈希链；history 只存 sha256+len+diff，undo 快照 30 天；回滚支持 create→deprecate、update/deprecate 写回 before，undo 缺失返回 `needs_manual` 且退出码 1。复用 atomic.js / raw 哈希链 / experience 四硬字段，不重造零件。v1 落点仅 memory + experience，其余 kind 返回 `E_UNSUPPORTED_KIND`（fail-closed）。新增 `test/refine.test.js` 18 例（11 负例 + 7 正例）。

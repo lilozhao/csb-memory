@@ -152,9 +152,9 @@ test('N9 超 20 条 edits → E_TOO_MANY_EDITS', () => {
   assert.ok(r.out.errors.some((e) => e.code === 'E_TOO_MANY_EDITS'));
 });
 
-test('N10 未接线 kind → E_UNSUPPORTED_KIND（fail-closed，不假装支持）', () => {
+test('N10 未接线 kind（lesson）→ E_UNSUPPORTED_KIND（fail-closed，不假装支持）', () => {
   const r = run(['--dry-run'], baseEvent({
-    edits: [{ action: 'create', kind: 'skill', id: 'sk_x', title: 't', content: 'c' }],
+    edits: [{ action: 'create', kind: 'lesson', id: 'ls_x', title: 't', content: 'c' }],
   }));
   assert.strictEqual(r.code, 1);
   assert.ok(r.out.errors.some((e) => e.code === 'E_UNSUPPORTED_KIND'));
