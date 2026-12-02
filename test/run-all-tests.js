@@ -40,7 +40,8 @@ const tests = [
   { name: 'buffer-cap (2026-11-29 缓冲上限/失败口径)', file: 'test-buffer-cap.js' },
   { name: 'refine (2026-12-02 W1 提案→落盘→回滚)', file: 'refine.test.js' },
   { name: 'refine-review (2026-12-02 W2 异构评审闸门)', file: 'refine-review.test.js' },
-  { name: 'skill-promote (2026-12-02 W4 经验→技能资产化)', file: 'skill-promote.test.js' }
+  { name: 'skill-promote (2026-12-02 W4 经验→技能资产化)', file: 'skill-promote.test.js' },
+  { name: 'refine-check (2026-12-02 W3 触发器状态机)', file: 'refine-check.test.js' }
 ];
 
 async function runAllTests() {

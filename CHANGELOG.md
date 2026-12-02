@@ -1,3 +1,16 @@
+## 1.12.0 (2026-12-02) · W3 触发器状态机
+
+feat(W3): `scripts/refine-check.js` —— 把「该发生却没发生」变成可判定读数（exit 0/1/2）
+
+- 六项：`self_state_stale`(7d) · `experience_expired` · `history_gap`(14d) · `todo_overdue`(30d) · `charter_cadence`(2×7d) · `check_tamper`
+- **skip ≠ pass**：EXPERIENCE 层未启用报 `skip`，不进绿，输出里显式可见
+- **失败轮次不推进 `lastOkAt`**：节拍账本只在全绿时前进（防自己给自己盖章）
+- TODO 判据沿用 10-27 口径：只认 `⏳ 进行中` / `📝 待推进` 开口，`🟢 📝` 不计
+- 手写禁用哨兵 `.refine-check-disabled` → exit 2（CHARTER 14.13(c)：停用核验＝改 C2）
+- 只读被检对象，仅写 `data/refine-check-state.json`
+- 测试 `test/refine-check.test.js` 11 例全绿（含提案原文两条验收：改旧→exit 1、空窗→exit 1）
+- 定时接线**未做**：按 charter 1.3.2 待一澜明示授权
+
 ## 1.11.0 (2026-12-02) · W4 经验 → 技能资产化
 
 feat(W4): C6 流水线 `EXPERIENCE → candidate → 测试绿 → 变异红 → refine 事件 → 技能`

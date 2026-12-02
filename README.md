@@ -6,6 +6,8 @@
 
 ## 版本
 
+**v1.12.0**（2026-12-02）— ⏱ **W3 触发器状态机**。`scripts/refine-check.js`：六项体检（SELF_STATE 过期 / EXPERIENCE 过期 / refinement_history 空窗 / TODO 停滞 / CHARTER 14.13 节拍 / 核验被禁用），退出码 `0` 全绿 / `1` 逾期 / `2` 配置或禁用。两条设计纪律：**skip ≠ pass**（未启用要看得见）、**失败轮次不推进 `lastOkAt`**（节拍账本不许自己给自己盖章）。新增 `test/refine-check.test.js` 11 例。
+
 **v1.11.0**（2026-12-02）— 🧬 **W4 经验 → 技能资产化（C6）**。`lib/skill-card.js` + `scripts/skill-promote.js`：skill-card 契约 + **可执行验证**——测试必须绿，且把实现换成 mutant 后必须红（否则判 `E_TEST_ALWAYS_GREEN`，证明测试真在测实现）。门槛全过才生成 W1 refine 事件，落盘后可用 `--rollback` 整体移除。`refine.js` 补上 `kind: skill`（此前 fail-closed 拒绝），并加手写技能保护：目标目录无 `.csb-refine.json` 标记则拒绝覆盖。`SKILLS_ROOT` 参数化，默认 `~/.openclaw/skills`。新增 `test/skill-promote.test.js` 13 例。
 
 **v1.10.0**（2026-12-02）— 🛡️ **W2 异构评审闸门（shadow）**。提案进 `--apply` 前多一道「不是自己评自己」的判定：`lib/refine-review.js` + `scripts/refine-review.js`。四值出口 pass / reject / unverified / invalid（`unverified` 不得累计成通过）；R1 要求 `readingOrder` 显式声明先证据后自评；R4 要求给 true 前回答「如果不该沉淀，最可能是什么形态」；证据锚必须全覆盖；异构判据落到**不同模型权重** + `providerModelId` + `host` + Ed25519 签名；结论绑定 `proposalDigest`，防复用旧评审。默认 **shadow（只记不拦）**，`CSB_REFINE_REVIEW_MODE=off|shadow|enforce`。新增 `test/refine-review.test.js` 17 例。
